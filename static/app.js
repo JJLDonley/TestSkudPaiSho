@@ -1029,7 +1029,7 @@ const { g } = this, n = g.actions.length, now = this.positions[n];
 if (g.ended || this.left || now.toMove === g.seat) return;
 const legal = this.rules.legal(), gone = () => this.left || !!g.ended || g.actions.length !== n, began = performance.now(), p = g.bot.play;
 try {
-const a = legal.length === 1 ? legal[0] : (await Brain.ask({ net: p.net, visits: p.visits, style: p.style, loose: p.loose, seconds: 12, accents: g.accents, actions: [...g.actions], stop: gone }) || {}).action;
+const a = legal.length === 1 ? legal[0] : (await Brain.ask({ net: p.net, visits: p.visits, style: p.style, loose: p.loose, seconds: p.seconds || 12, accents: g.accents, actions: [...g.actions], stop: gone }) || {}).action;
 await new Promise((ok) => setTimeout(ok, 600 - (performance.now() - began)));
 if (!gone()) this.move(a);
 } catch (e) {
@@ -1053,7 +1053,7 @@ for (let i = n; i >= 0 && !this.left; i--) if (!R.evals[i]) { R.evals[i] = await
 } catch (e) { if (!this.left) toast(`The review stopped: ${e.message}.`, true); }
 R.running = false; this.studying = false; draw();
 }
-async judge(actions, visits = 200, net = "champion", stop = () => this.left) {
+async judge(actions, visits = 200, net = "champion", stop = () => this.left, seconds = 30) {
 const E = this.rules, at = [...actions], forced = [];
 const back = () => E.set(this.g.accents, this.g.actions);
 try {
@@ -1066,7 +1066,7 @@ let out;
 if (now.phase === "over") out = { host: now.winner === -1 ? 0.5 : now.winner === 0 ? 1 : 0, sims: 0 };
 else {
 back();
-const r = await Brain.ask({ net, visits, seconds: 30, accents: this.g.accents, actions: at, stop });
+const r = await Brain.ask({ net, visits, seconds, accents: this.g.accents, actions: at, stop });
 if (!r) return null;
 const host = (v) => ((now.toMove ? -v : v) + 1) / 2, total = r.moves.reduce((s, m) => s + m.visits, 0);
 E.set(this.g.accents, at);
@@ -1310,11 +1310,23 @@ onchange(most || total === all ? ACCENTS.flatMap((k) => Array(count[k]).fill(k))
 draw();
 return box;
 }
+const EFFORT = {
+visits: [800, 1, 10000, "Playouts", "How many positions the bot looks at before a move, 10000 at most. More makes it stronger and slower."],
+seconds: [12, 1, 600, "Seconds a move", "The bot moves after this time, even if it hasn't done all its playouts. 600 at most."],
+};
+const within = (what, v, now) => { const [, least, most] = EFFORT[what], n = Math.round(Number(v)); return v === "" || !Number.isFinite(n) ? now : Math.max(least, Math.min(most, n)); };
+const effort = (key, usual = {}) => Object.fromEntries(Object.keys(EFFORT).map((k) => [k, within(k, store.get(`${key}-${k}`) ?? "", usual[k] || EFFORT[k][0])]));
+function effortBox(id, what, now, set) {
+const box = h("input", { id, type: "number", class: "effort", min: EFFORT[what][1], max: EFFORT[what][2], step: 1, inputmode: "numeric", onchange: () => { now = within(what, box.value, now); box.value = now; set(now); } });
+box.value = now;
+return box;
+}
+const why = (note) => h("button", { type: "button", class: "why", "aria-label": note, "data-note": note }, "?");
 function playPage() {
 let bot = App.bots.find((b) => b.name === store.get("bot")) || App.bots[0], accents;
 const half = () => (side.value === "host" ? "host" : "guest");
 const start = h("button", { class: "primary", onclick: () => { store.set("bot", bot.name); store.set("side", side.value); store.set(`accents-${half()}`, JSON.stringify(accents));
-Free.start(bot, side.value === "random" ? ["host", "guest"][Math.floor(Math.random() * 2)] : side.value, accents); } });
+Free.start({ ...bot, play: { ...bot.play, ...effort("bot") } }, side.value === "random" ? ["host", "guest"][Math.floor(Math.random() * 2)] : side.value, accents); } });
 const side = h("select", { id: "f-side" }, [["guest", `${theme.players[1]}, who moves first`], ["host", theme.players[0]], ["random", "Random"]].map(([v, t]) => h("option", { value: v }, t)));
 side.value = store.get("side") || "guest";
 const accentBox = h("div", { class: "label" });
@@ -1328,8 +1340,9 @@ fill(start, `Play ${bot.name}`); Brain.warm(bot.play.net);
 const open = Free.open().filter((g) => g.actions.length), done = freeRows();
 $main.append(h("h1", {}, "Play against a bot"),
 open.length ? h("div", { class: "left" }, open.slice(0, 5).map((g) => h("a", { class: "button", href: `/free/${g.id}`, "data-link": true }, `Go on against ${g.bot.name}, ${ago(g.created)}`))) : "",
-h("div", { class: "choose" }, list, h("section", { class: "panel setup" }, h("label", { for: "f-side" }, "You play", side), accentBox, start,
-h("small", { class: "muted" }, "The bot thinks on your own device, for up to 12 seconds a move. Slower devices make it a bit weaker."))));
+h("div", { class: "choose" }, list, h("section", { class: "panel setup" }, h("label", { for: "f-side" }, "You play", side), accentBox,
+h("div", { class: "efforts" }, Object.keys(EFFORT).map((k) => h("div", { class: "label" }, h("span", { class: "with-why" }, h("label", { for: `f-${k}` }, EFFORT[k][3]), why(EFFORT[k][4])), effortBox(`f-${k}`, k, effort("bot")[k], (n) => store.set(`bot-${k}`, n))))), start,
+h("small", { class: "muted" }, "The bot runs on your device, so your device limits how fast and how strong it plays."))));
 if (done) $main.append(h("h2", { class: "group" }, "Your finished games"), h("p", { class: "muted" }, "Open one to review it. They're only kept in this browser."), h("div", { class: "scroll" }, done));
 draw();
 return { title: "Play" };
@@ -1434,7 +1447,7 @@ class Study extends Game {
 constructor() {
 super("review");
 this.g = Lab.load(); this.open = true; this.left = false; this.title = "Review"; this.tab = "review"; this.turn = 0; this.seen = new Map();
-this.net = store.get("lab") ?? "n1";
+this.net = store.get("lab") ?? "n1"; this.most = effort("lab", { visits: 400, seconds: 30 });
 this.R = { evals: [], grades: [], running: false };
 Engine.open("static/ai/").then((e) => { if (this.left) return; this.rules = e; try { this.lay(Math.min(this.g.at || 0, this.g.actions.length)); } catch (x) { Lab.now = null; localStorage.removeItem(Lab.KEY); toast("That game could not be opened.", true); go("/review"); } },
 (e) => fill($main, h("p", { class: "empty" }, `The board could not be loaded: ${e.message}.`)));
@@ -1475,15 +1488,16 @@ async think() {
 const turn = this.turn, n = this.at(), stop = () => this.left || turn !== this.turn;
 if (!this.net || this.R.running) return;
 try {
-for (const visits of [100, 400, 1600]) if (!await this.look(n, visits, stop)) return;
+for (const visits of [...[100, 400, 1600, 5000].filter((v) => v < this.most.visits), this.most.visits]) if (!await this.look(n, visits, stop)) return;
 } catch (e) { if (!stop()) toast(`Nobles could not look at this: ${e.message}.`, true); }
 }
 async look(n, visits, stop) {
-const key = this.key(n), was = this.seen.get(key);
-if (was && (!was.sims || was.sims >= visits)) return !stop();
-const e = await this.judge(this.g.actions.slice(0, n), visits, this.net || "n1", stop);
+const seconds = this.most.seconds, key = this.key(n), was = this.seen.get(key);
+if (was && (!was.sims || was.sims >= visits || (was.short && was.short >= this.most.seconds))) return !stop();
+const e = await this.judge(this.g.actions.slice(0, n), visits, this.net || "n1", stop, seconds);
 if (stop() || !e) return false;
-if (!was || e.sims >= was.sims) this.seen.set(key, e);
+if (e.sims && e.sims < visits) e.short = seconds;
+if (!was || e.sims >= was.sims) this.seen.set(key, e); else was.short = e.short;
 this.mark(); this.draw();
 return true;
 }
@@ -1491,7 +1505,7 @@ async whole() {
 if (this.R.running) return;
 const line = this.key(this.g.actions.length), stop = () => this.left || line !== this.key(this.g.actions.length);
 this.turn++; Brain.hush(); this.R.running = true; this.draw();
-try { for (let i = this.g.actions.length; i >= 0 && !stop(); i--) await this.look(i, 200, stop); } catch (e) { if (!stop()) toast(`The review stopped: ${e.message}.`, true); }
+try { for (let i = this.g.actions.length; i >= 0 && !stop(); i--) await this.look(i, this.most.visits, stop); } catch (e) { if (!stop()) toast(`The review stopped: ${e.message}.`, true); }
 this.R.running = false;
 if (!this.left) { this.draw(); this.think(); }
 }
@@ -1505,8 +1519,9 @@ this.pick.hidden = !opening;
 fill(this.pick, opening ? G.legal.map((a) => h("button", { onclick: () => this.play(a) }, pieceIcon(a.kind, 1, 32), theme.names[a.kind])) : null);
 const who = h("select", { id: "f-lab", "aria-label": "Who looks at the position", onchange: () => { this.net = who.value; store.set("lab", who.value); this.seen.clear(); this.turn++; Brain.hush(); this.mark(); this.draw(); this.think(); } }, App.bots.slice().reverse().map((b) => h("option", { value: b.play.net }, b.name)), h("option", { value: "" }, "Off"));
 who.value = this.net; who.disabled = this.R.running;
+const boxes = Object.keys(EFFORT).map((k) => { const b = effortBox(`f-lab-${k}`, k, this.most[k], (n) => { this.most = { ...this.most, [k]: n }; store.set(`lab-${k}`, n); this.turn++; Brain.hush(); this.think(); }); b.disabled = this.R.running; return h("label", { class: "who", for: `f-lab-${k}` }, k === "seconds" ? "Seconds" : EFFORT[k][3], b); });
 fill(this.acts, skip ? h("button", { class: "primary", onclick: () => this.play(skip) }, "End turn") : null, g.main ? h("button", { onclick: () => this.back() }, "Back to the game") : null,
-h("label", { class: "who", for: "f-lab" }, "Analysis", who), g.actions.length ? h("button", { onclick: () => Sgf.save(`${g.names[1]}-${g.names[0]}`, Sgf.game({ ...G, ...this.outcome() })) }, "Save as SGF") : null, h("a", { class: "button", href: "/review", "data-link": true }, "Close"));
+h("label", { class: "who", for: "f-lab" }, "Analysis", who), this.net ? boxes : null, g.actions.length ? h("button", { onclick: () => Sgf.save(`${g.names[1]}-${g.names[0]}`, Sgf.game({ ...G, ...this.outcome() })) }, "Save as SGF") : null, h("a", { class: "button", href: "/review", "data-link": true }, "Close"));
 }
 outcome() {
 const e = this.positions[this.positions.length - 1], r = this.g.main ? null : this.g.result;
@@ -1522,7 +1537,8 @@ const flip = (key, then = () => {}) => { const b = h("input", { id: `g-${key}`, 
 const sound = h("input", { id: "g-sound", type: "checkbox", onchange: () => (sound.checked ? Motion.setVoice("shogi") : Motion.setSound(false)) }); sound.checked = Motion.soundOn();
 const skin = game && h("select", { id: "g-skin", onchange: () => { wearSkin(skin.value); game.redraw(); } }, SKINS.map((s) => h("option", { value: s.id }, s.name)));
 if (skin) skin.value = skinNow().id;
-return h("div", { class: "setrows" }, skin ? row("g-skin", "Board", skin) : null, row("g-sound", "Tile sound", sound),
+return h("div", { class: "setrows" }, skin ? row("g-skin", "Board", skin) : null,
+game && game.g && game.g.bot && !game.g.ended ? Object.keys(EFFORT).map((k) => row(`g-${k}`, EFFORT[k][3], effortBox(`g-${k}`, k, game.g.bot.play[k] || EFFORT[k][0], (n) => { game.g.bot = { ...game.g.bot, play: { ...game.g.bot.play, [k]: n } }; Free.save(game.g); store.set(`bot-${k}`, n); }), `${EFFORT[k][4]} Counts from the bot's next move.`)) : null, row("g-sound", "Tile sound", sound),
 row("g-help", "Board hints", flip("help", (on) => { if (game) game.G.hints = on; }), "Marks partners and enemies of the tile you pick up, and says why a move isn't possible."),
 row("g-loose", "Loose placement", flip("loose"), "Tiles land slightly off centre, as if put down by hand."),
 row("g-names", "Coordinates", flip("names", (on) => { if (game) { game.boardBox.classList.toggle("named", on); game.board.names = on; game.board.build(); } })),
