@@ -1233,13 +1233,13 @@ h("p", { class: "muted" }, "Against a bot, in your browser. No account needed.")
 this.show = h("div", { class: "show" })),
 h("section", { class: "words" }, h("h2", { class: "group" }, "What is Skud Pai Sho?"),
 h("p", {}, `A strategy game with no dice and nothing hidden. Host and Guest have the same flowers: three each of six Basic Flower Tiles, one ${N.L} and one ${N.O}. Each also picks four Accent Tiles. You can capture, but you win by building.`),
-h("p", {}, "This is a test page for two bots, Nobles B6 and Nobles B12. After a game, Nobles B12 can show you where it turned. You can find the original game at skudpaisho.com.")),
+h("p", {}, "This is a test page for the engine Nobles, with two sets of weights: B6G100 and B12G28. After a game, NoblesB12G28 can show you where it turned. You can find the original game at skudpaisho.com.")),
 how,
 h("section", {}, h("h2", { class: "group" }, "What to expect"), h("dl", { class: "facts-list" },
 fact("Length", "Most games take about 25 turns, both players together. There's no clock here, so take your time."),
 fact("Who goes first", "Guest. Both players have the same tiles and four Accent Tiles each."),
 fact("Your first games", "Read the rules first, and leave Board hints on in Settings. Both bots are strong, so expect to lose a few."),
-fact("Getting better", "When a game is over, it opens in Review. Nobles B12 goes through every move and shows what it would have played."),
+fact("Getting better", "When a game is over, it opens in Review. NoblesB12G28 goes through every move and shows what it would have played."),
 fact("Your games", "They're saved in this browser only. Nothing you do here is sent anywhere."))),
 h("div", { class: "row end" }, start(), h("a", { class: "button", href: "/play", "data-link": true }, "Choose a bot")));
 http("examples").then((E) => { for (const { key, box } of steps) { const e = { ...E[key], ...({ R3: { view: [-7, -3, 8, 5] }, circle: { view: [-8, -4, 8, 4] } })[key] }; fill(box, About.picture(e, e.before, key === "Wheel" ? "Before" : "", !!e.show), e.after ? About.picture(e, e.after, "After") : null); } }, (e) => toast(e.message, true));
@@ -1248,7 +1248,7 @@ fetch("static/assets/showcase.json?822f4213").then((r) => (r.ok ? r.json() : nul
 leave() { clearTimeout(this.timer); }
 receive() {}
 static first() {
-const bot = App.bots.find((b) => b.name === "Nobles B6");
+const bot = App.bots.find((b) => b.name === "NoblesB6G100");
 if (bot && bot.play) Free.start(bot, "guest", myAccents()); else go("/play");
 }
 static picture(e, P, text, targets) {
@@ -1311,7 +1311,7 @@ document.getElementById("toasts").append(t);
 setTimeout(() => t.remove(), 5000);
 }
 async function http(path) {
-const r = await fetch({ "examples": "data/examples.json?5374e045", "site": "data/site.json?28507fc0" }[path]);
+const r = await fetch({ "examples": "data/examples.json?5374e045", "site": "data/site.json?49cfe1e8" }[path]);
 if (!r.ok) throw new Error("This part of the page could not be loaded");
 return r.json();
 }
@@ -1402,7 +1402,7 @@ const c = (t) => h("code", {}, t), table = (head, rows) => h("div", { class: "sc
 const N = theme.names, code = (k) => h("span", { class: "tilecode" }, pieceIcon(k, 0, 26), c(Sgf.CODES[k]), N[k]);
 return [h("h2", { class: "group", id: "sgf" }, "SGF"),
 h("p", {}, "SGF stands for Smart Game Format. It keeps game files small: only the moves are written down, so a whole game is a few hundred characters of plain text. You get the file with Download SGF, under a finished game or on the review board."),
-h("pre", { class: "sgf" }, "(;FF[4]CA[UTF-8]GM[99]RU[Skud Pai Sho]GT[RWKB]HT[RRKB]PG[You]PH[Nobles B12]RE[G+Ring]\n;G[W3]\n;G[R5@Q9]\n;H[I17-K17]\n;G[Q9-L9]\n…\n;G[I1-J3+W3@A9]\n…\n;G[J3-J6#])"),
+h("pre", { class: "sgf" }, "(;FF[4]CA[UTF-8]GM[99]RU[Skud Pai Sho]GT[RWKB]HT[RRKB]PG[You]PH[NoblesB12G28]RE[G+Ring]\n;G[W3]\n;G[R5@Q9]\n;H[I17-K17]\n;G[Q9-L9]\n…\n;G[I1-J3+W3@A9]\n…\n;G[J3-J6#])"),
 h("h3", {}, "Intersections"), h("p", {}, "A letter from A to Q and a number from 1 to 17, as along the edges of the board. Guest's first flower starts at ", c("I1"), ", Host's at ", c("I17"), ". The centre is ", c("I9"), "."),
 h("h3", {}, "Tiles"), h("div", { class: "codes" }, KINDS.map(code)),
 h("h3", {}, "Turns"), h("p", {}, "Every turn starts with a semicolon and the player: ", c("G"), " for Guest, ", c("H"), " for Host."),
