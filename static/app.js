@@ -762,7 +762,7 @@ let head, sub = "";
 if (G.ended) {
 const m = (G.endReason || "").match(/(\d+)-(\d+)$/), w = G.result;
 head = G.how === "abort" ? "Called off" : w === -1 ? "Draw" : [stone(w), `${G.players[w].name} won ${RESULT[G.how]()}`];
-sub = G.how === "abort" ? "Nobody chose an opening in time." : m ? `${W("Harmony") === "Harmony" ? "Harmonies" : "Harmonies"} across the midlines: ${m[1]} to ${m[2]}.` : "";
+sub = G.how === "abort" ? "" : m ? `${W("Harmony") === "Harmony" ? "Harmonies" : "Harmonies"} across the midlines: ${m[1]} to ${m[2]}.` : "";
 } else {
 head = [stone(G.toMove), mine || (G.legal.length && !now) ? "Your move" : `${G.players[G.toMove].name} to move`];
 sub = G.phase === "opening" ? (mine ? `Choose the ${RANKED()} you both start with.` : "The opening is being chosen.") + (G.openBy !== null && G.time.kind !== "days" ? " The clocks start after that." : "")
@@ -778,7 +778,9 @@ fill(this.pick, opening ? G.legal.map((a) => h("button", { onclick: () => this.p
 const skip = mine && G.legal.find((a) => a.type === "skip"), B = [];
 if (G.seat !== null && !G.ended) {
 if (skip) B.push(h("button", { class: "primary", onclick: () => this.play(skip) }, "End turn"));
-B.push(h("button", { onclick: () => { if (confirm(G.log.length || G.contest ? "Resign this game?" : "Call off this game?")) this.say("resign"); } }, G.log.length || G.contest ? "Resign" : "Call off"));
+if (!G.log.length) B.push(h("button", { onclick: () => this.say("resign") }, "Call off"));
+else if (!this.unsure) B.push(h("button", { onclick: () => { this.unsure = true; this.draw(); } }, "Resign"));
+else B.splice(0, B.length, h("span", {}, "Resign this game?"), h("button", { class: "primary", onclick: () => this.say("resign") }, "Resign"), h("button", { onclick: () => { this.unsure = false; this.draw(); } }, "Keep playing"));
 }
 if (G.how === "abort") B.push(h("button", { class: "primary", onclick: () => this.say("rematch") }, "Rematch"));
 if (!now && !G.ended) B.push(h("button", { onclick: () => this.step(G.log.length) }, "Back to the game"));
