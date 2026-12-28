@@ -479,3 +479,4 @@ input.effort { width: 5.6em; font: inherit; padding: 5px 8px; border: 1px solid 
 .efforts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .with-why { display: flex; align-items: center; gap: 8px; }
 main.game .pick { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#back { margin-left: auto; white-space: nowrap; }

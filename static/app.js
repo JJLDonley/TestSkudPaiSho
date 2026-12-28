@@ -594,7 +594,7 @@ constructor(id) {
 this.id = id; this.title = "Game"; this.G = null; this.R = null;
 this.view = null; this.positions = null; this.sel = null; this.hover = null; this.tab = "moves";
 const svg = el("svg", { viewBox: "0 0 700 700", class: "board", role: "img", "aria-label": "Board" });
-this.boardBox = h("div", { class: `boardbox${store.get("names") !== "off" ? " named" : ""}` }, svg);
+this.boardBox = h("div", { class: `boardbox${store.get("names") === "on" ? " named" : ""}` }, svg);
 this.seats = [0, 1].map((o) => h("section", { class: "seat", "data-seat": o }));
 this.status = h("div", { class: "status" }); this.acts = h("div", { class: "row acts" }); this.info = h("p", { class: "info" });
 this.pick = h("div", { class: "pick", hidden: true });
@@ -604,7 +604,7 @@ this.nav = h("div", { class: "stepper" }, [["First", "⏮", () => 0], ["Back", "
 .map(([n, s, f]) => h("button", { "aria-label": n, title: n, onclick: () => this.G && this.step(f()) }, s)));
 this.tabs = h("div", { class: "rooms", role: "tablist" }); this.body = h("div", { class: "tabbody" });
 $main.append(this.boardBox, this.tray, h("aside", {}, this.versus = h("div", { class: "versus" }, this.seats[0], this.seats[1]), h("div", { class: "between" }, this.status, this.pick, this.acts, this.info), h("section", { class: "panel notes" }, this.tabs, this.nav, this.body)));
-this.board = new Board(svg, { onPoint: (x, y) => this.point(x, y), onHover: (p) => { this.hover = p; this.hint(); }, onGrab: (e, sel) => this.grab(e, sel), names: store.get("names") !== "off" });
+this.board = new Board(svg, { onPoint: (x, y) => this.point(x, y), onHover: (p) => { this.hover = p; this.hint(); }, onGrab: (e, sel) => this.grab(e, sel), names: store.get("names") === "on" });
 this.keys = (e) => {
 if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey || !this.G) return;
 const to = { ArrowLeft: this.at() - 1, ArrowRight: this.at() + 1, Home: 0, End: this.G.log.length }[e.key];
@@ -1570,7 +1570,7 @@ return h("div", { class: "setrows" }, skin ? row("g-skin", "Board", skin) : null
 game && game.g && game.g.bot && !game.g.ended ? Object.keys(EFFORT).map((k) => row(`g-${k}`, EFFORT[k][3], effortBox(`g-${k}`, k, game.g.bot.play[k] || EFFORT[k][0], (n) => { game.g.bot = { ...game.g.bot, play: { ...game.g.bot.play, [k]: n } }; Free.save(game.g); store.set(`bot-${k}`, n); }), `${EFFORT[k][4]} Counts from the bot's next move.`)) : null, row("g-sound", "Tile sound", sound),
 row("g-help", "Board hints", flip("help", (on) => { if (game) game.G.hints = on; }), "Marks partners and enemies of the tile you pick up, and says why a move isn't possible."),
 row("g-loose", "Loose placement", flip("loose", undefined, "off"), "Tiles land slightly off centre, as if put down by hand."),
-row("g-names", "Coordinates", flip("names", (on) => { if (game) { game.boardBox.classList.toggle("named", on); game.board.names = on; game.board.build(); } })),
+row("g-names", "Coordinates", flip("names", (on) => { if (game) { game.boardBox.classList.toggle("named", on); game.board.names = on; game.board.build(); } }, "off")),
 row("g-drag", "Drag tiles", flip("drag"), "Pick a tile up and drop it where it goes. Clicking always works too."));
 }
 function settingsPage() {
@@ -1578,6 +1578,18 @@ const box = h("div", { class: "tabbody" });
 $main.append(h("h1", {}, "Settings"), box); Style.style(box);
 return { title: "Settings" };
 }
+function wayBack() {
+const here = App.page instanceof FreeGame ? App.page.g : null, a = document.getElementById("back");
+if (here && !here.ended) store.set("playing", here.id);
+const g = !here && Free.open().find((x) => x.id === store.get("playing"));
+a.hidden = !g;
+if (g) a.href = `#/free/${g.id}`;
+}
+document.addEventListener("click", (e) => {
+const page = App.page;
+if (!e.target.closest('[data-nav="settings"]') || !(page instanceof Game) || e.ctrlKey || e.metaKey || e.shiftKey) return;
+e.preventDefault(); page.tab = "settings"; page.options = null; page.draw(); page.tabs.scrollIntoView({ block: "nearest" });
+});
 function header() { document.title = App.page && App.page.title ? `${App.page.title} · Skud Pai Sho` : "Skud Pai Sho"; }
 function go(path) { if (location.hash === `#${path}`) route(); else location.hash = path; }
 function route() {
@@ -1588,7 +1600,7 @@ $main.className = (at === "free" || (at === "review" && arg === "board" && Lab.l
 $main.replaceChildren();
 App.page = make();
 document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("on", a.dataset.nav === (at === "free" ? "play" : at)));
-header();
+header(); wayBack();
 window.scrollTo(0, 0);
 }
 (async () => {
