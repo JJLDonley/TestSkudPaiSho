@@ -176,11 +176,11 @@ el("circle", { r: r * 0.13, fill: line }, g);
 } else if (kind === "L") {
 for (const deg of [-78, 78, -40, 40, 0]) el("path", { d: "M0,0 C-5.6,-4.6 -4.8,-12 0,-14 C4.8,-12 5.6,-4.6 0,0 Z", fill, stroke: line, "stroke-width": 1.1, "stroke-linejoin": "round", transform: `translate(0,${r * 0.31}) scale(${r * 0.056}) rotate(${deg})` }, g);
 } else if (kind === "O") {
-const part = (cy, rx, ry, deg, f) => el("ellipse", { cy: r * cy, rx: r * rx, ry: r * ry, fill: f, stroke: disc, "stroke-width": r * 0.065, transform: `rotate(${deg})` }, g);
-for (const deg of [0, 135, 225]) part(-0.45, 0.17, 0.35, deg, fill);
-for (const deg of [66, 294]) part(-0.44, 0.28, 0.36, deg, fill);
-part(0.39, 0.22, 0.28, 0, col("red", owner));
-el("circle", { r: r * 0.12, fill: disc }, g);
+const o = el("g", { transform: `scale(${r})`, stroke: disc, "stroke-width": 0.065, "stroke-linejoin": "round" }, g);
+for (const deg of [0, 128, 232]) el("ellipse", { cy: -0.44, rx: 0.2, ry: 0.36, fill, transform: `rotate(${deg})` }, o);
+for (const side of [1, -1]) el("path", { d: "M0,-.06 C-.3,-.2 -.4,-.6 -.14,-.76 C.02,-.84 .22,-.8 .3,-.62 C.38,-.4 .2,-.16 0,-.06 Z", fill, transform: `scale(${side},1) rotate(64)` }, o);
+el("path", { d: "M0,-.02 C.12,.04 .16,.14 .27,.24 C.4,.38 .3,.6 .12,.62 C.05,.63 .03,.6 0,.56 C-.03,.6 -.05,.63 -.12,.62 C-.3,.6 -.4,.38 -.27,.24 C-.16,.14 -.12,.04 0,-.02 Z", fill: col("red", owner) }, o);
+el("circle", { cy: -0.03, r: 0.1, fill: disc, stroke: "none" }, o);
 } else if (kind === "Wheel") {
 el("circle", { r: r * 0.5, fill: "none", stroke: ink, "stroke-width": r * 0.12 }, g);
 for (let i = 0; i < 4; i++) el("line", { y1: -r * 0.5, y2: r * 0.5, stroke: ink, "stroke-width": r * 0.09, transform: `rotate(${45 * i})` }, g);
