@@ -856,9 +856,9 @@ const AI_ERRORS = { "-1": "too short", "-2": "not a network", "-3": "made for an
 class Engine {
 static async open(base, fast) {
 const get = async (f) => { const r = await fetch(base + f); if (!r.ok) throw new Error(`could not load ${f}`); return r.arrayBuffer(); };
-let code = fast === false ? null : await get("ai-relaxed.wasm");
+let code = fast === false ? null : await get("ai-relaxed.wasm?416ea92b");
 const relaxed = !!code && WebAssembly.validate(code);
-if (!relaxed) { if (fast) throw new Error("this browser cannot run the fast build"); code = await get("ai.wasm"); }
+if (!relaxed) { if (fast) throw new Error("this browser cannot run the fast build"); code = await get("ai.wasm?aa801838"); }
 const { exp, log, pow, cos, tanh } = Math;
 const { instance } = await WebAssembly.instantiate(code, { env: { exp, log, pow, cos, tanh } });
 const e = new Engine();
@@ -993,14 +993,14 @@ ask(q) { const p = Brain.turn.then(() => Brain._ask(q)); Brain.turn = p.catch(()
 async _ask({ net, stop, ...q }) {
 if (stop && stop()) return null;
 if (!Brain.worker) {
-Brain.worker = new Worker("static/worker.js"); Brain.net = null;
+Brain.worker = new Worker("static/worker.js?b0480386"); Brain.net = null;
 Brain.worker.onmessage = ({ data }) => { if (Brain.waiting && ["ready", "done", "error"].includes(data.is)) { const w = Brain.waiting; Brain.waiting = null; if (data.is === "error") w[1](new Error(data.text)); else w[0](data); } };
 Brain.worker.onerror = () => { if (Brain.waiting) { Brain.waiting[1](new Error("the AI could not be loaded")); Brain.waiting = null; } Brain.worker = null; };
 }
 const say = (m) => new Promise((ok, no) => { Brain.waiting = [ok, no]; Brain.worker.postMessage(m); });
 if (Brain.net !== net) {
 Brain.net = null;
-const nets = await (await fetch("static/ai/nets/nets.json")).json();
+const nets = await (await fetch("static/ai/nets/nets.json?5f7b499c")).json();
 if (!nets[net]) throw new Error("the network of this bot is missing");
 await say({ do: "load", net: nets[net].file }); Brain.net = net;
 }
@@ -1014,9 +1014,9 @@ if (Brain.warmed.has(net)) return;
 Brain.warmed.add(net);
 try {
 const get = async (f) => { const r = await fetch("static/ai/" + f, { priority: "low" }); if (!r.ok) throw new Error(f); return r; };
-const code = await (await get("ai-relaxed.wasm")).arrayBuffer();
-if (!WebAssembly.validate(code)) await (await get("ai.wasm")).arrayBuffer();
-const nets = await (await get("nets/nets.json")).json();
+const code = await (await get("ai-relaxed.wasm?416ea92b")).arrayBuffer();
+if (!WebAssembly.validate(code)) await (await get("ai.wasm?aa801838")).arrayBuffer();
+const nets = await (await get("nets/nets.json?5f7b499c")).json();
 if (nets[net]) await (await get("nets/" + nets[net].file)).arrayBuffer();
 } catch (e) { Brain.warmed.delete(net); }
 },
@@ -1240,7 +1240,7 @@ fact("Getting better", "When a game is over, it opens in Review. Nobles B12 goes
 fact("Your games", "They're saved in this browser only. Nothing you do here is sent anywhere."))),
 h("div", { class: "row end" }, start(), h("a", { class: "button", href: "/play", "data-link": true }, "Choose a bot")));
 http("examples").then((E) => { for (const { key, box } of steps) { const e = { ...E[key], ...({ R3: { view: [-7, -3, 8, 5] }, circle: { view: [-8, -4, 8, 4] } })[key] }; fill(box, About.picture(e, e.before, key === "Wheel" ? "Before" : "", !!e.show), e.after ? About.picture(e, e.after, "After") : null); } }, (e) => toast(e.message, true));
-fetch("static/assets/showcase.json").then((r) => (r.ok ? r.json() : null)).then((G) => G && this.play(G), () => {});
+fetch("static/assets/showcase.json?822f4213").then((r) => (r.ok ? r.json() : null)).then((G) => G && this.play(G), () => {});
 }
 leave() { clearTimeout(this.timer); }
 receive() {}
@@ -1308,7 +1308,7 @@ document.getElementById("toasts").append(t);
 setTimeout(() => t.remove(), 5000);
 }
 async function http(path) {
-const r = await fetch({ "examples": "data/examples.json", "site": "data/site.json" }[path]);
+const r = await fetch({ "examples": "data/examples.json?5374e045", "site": "data/site.json?6ff9d6a9" }[path]);
 if (!r.ok) throw new Error("This part of the page could not be loaded");
 return r.json();
 }
@@ -1668,3 +1668,19 @@ wearSkin(); Card.check();
 window.addEventListener("hashchange", route);
 route();
 })();
+const Fresh = {
+last: 0,
+async look(first) {
+if (!first && (App.page instanceof Game || Date.now() - Fresh.last < 60000)) return;
+Fresh.last = Date.now();
+try {
+const own = document.querySelector('script[src*="app.js"]').getAttribute("src"), r = await fetch("index.html", { cache: "no-store" }), now = r.ok && /static\/app\.js\?\w+/.exec(await r.text());
+if (!now || now[0] === own || sessionStorage.getItem("skudtest-fresh") === now[0] || (!first && App.page instanceof Game)) return;
+sessionStorage.setItem("skudtest-fresh", now[0]);
+location.reload();
+} catch (e) {  }
+},
+};
+Fresh.look(true);
+window.addEventListener("hashchange", () => setTimeout(() => Fresh.look()));
+document.addEventListener("visibilitychange", () => { if (!document.hidden) Fresh.look(); });
