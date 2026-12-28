@@ -1417,7 +1417,8 @@ play(a);
 return { names: [tags.PH || "Host", tags.PG || "Guest"].map((s) => s.slice(0, 40)), accents, actions, result: outcome(tags.RE) };
 };
 function reviewPage(arg) {
-if (arg === "board" && Lab.load()) return new Study();
+if (arg === "board" && Lab.load()) { store.set("reviewing", "on"); return new Study(); }
+store.set("reviewing", "off");
 const err = h("p", { class: "error", role: "alert" }), text = h("textarea", { id: "f-sgf", rows: 6, spellcheck: "false", placeholder: "(;FF[4]CA[UTF-8]GM[99]RU[Skud Pai Sho]…" });
 const read = async (s) => { err.textContent = ""; try { Lab.open(Sgf.read(s, await Engine.open("static/ai/"))); } catch (e) { err.textContent = e.message; } };
 const file = h("input", { type: "file", id: "f-file", accept: ".sgf,.txt", onchange: async () => { const f = file.files[0]; file.value = ""; if (f) read(f.size > 200000 ? "x".repeat(200001) : await f.text()); } });
@@ -1465,11 +1466,12 @@ super("review");
 this.g = Lab.load(); this.open = true; this.left = false; this.title = "Review"; this.tab = "review"; this.turn = 0; this.seen = new Map();
 this.net = store.get("lab") || "n1"; this.job = null; this.most = effort("lab", { visits: 800, seconds: 30 });
 this.R = { evals: [], grades: [], running: false };
+if (Lab.kept && Lab.kept.g === this.g && Lab.kept.net === this.net) { this.seen = Lab.kept.seen; this.job = Lab.kept.job; }
 Engine.open("static/ai/").then((e) => { if (this.left) return; this.rules = e; try { this.lay(Math.min(this.g.at || 0, this.g.actions.length)); } catch (x) { Lab.now = null; localStorage.removeItem(Lab.KEY); toast("That game could not be opened.", true); go("/review"); } },
 (e) => fill($main, h("p", { class: "empty" }, `The board could not be loaded: ${e.message}.`)));
 }
 receive() {}
-leave() { this.left = true; this.turn++; Brain.hush(); super.leave(); }
+leave() { Lab.kept = { g: this.g, net: this.net, seen: this.seen, job: this.job }; this.left = true; this.turn++; Brain.hush(); super.leave(); }
 at() { return this.view === null ? this.g.actions.length : this.view; }
 lay(n) {
 const { g, rules } = this;
@@ -1614,6 +1616,10 @@ document.addEventListener("click", (e) => {
 const page = App.page;
 if (!e.target.closest('[data-nav="settings"]') || !(page instanceof Game) || e.ctrlKey || e.metaKey || e.shiftKey) return;
 e.preventDefault(); page.tab = "settings"; page.options = null; page.draw(); page.tabs.scrollIntoView({ block: "nearest" });
+});
+document.addEventListener("click", (e) => {
+if (!e.target.closest('[data-nav="review"]') || App.page instanceof Study || store.get("reviewing") !== "on" || !Lab.load() || e.ctrlKey || e.metaKey || e.shiftKey) return;
+e.preventDefault(); go("/review/board");
 });
 function header() { document.title = App.page && App.page.title ? `${App.page.title} · Skud Pai Sho` : "Skud Pai Sho"; }
 function go(path) { if (location.hash === `#${path}`) route(); else location.hash = path; }
