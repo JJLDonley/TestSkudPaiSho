@@ -1311,7 +1311,7 @@ document.getElementById("toasts").append(t);
 setTimeout(() => t.remove(), 5000);
 }
 async function http(path) {
-const r = await fetch({ "examples": "data/examples.json?5374e045", "site": "data/site.json?6ff9d6a9" }[path]);
+const r = await fetch({ "examples": "data/examples.json?5374e045", "site": "data/site.json?28507fc0" }[path]);
 if (!r.ok) throw new Error("This part of the page could not be loaded");
 return r.json();
 }
@@ -1359,7 +1359,7 @@ const pick = () => { fill(accentBox, "Your four Accent Tiles", accentPicker(myAc
 side.onchange = pick; pick();
 const list = h("div", { class: "bots", role: "group", "aria-label": "Bots" });
 const draw = () => {
-fill(list, App.bots.map((b, i) => h("button", { class: "bot", "aria-pressed": String(b === bot), onclick: () => { bot = b; draw(); } }, h("span", { class: "level" }, i + 1), h("b", {}, b.name), h("small", { class: "muted" }, b.about))));
+fill(list, App.bots.map((b, i) => h("button", { class: "bot", "aria-pressed": String(b === bot), onclick: () => { bot = b; draw(); } }, h("span", { class: "level" }, i + 1), h("b", {}, b.name), h("small", { class: "muted" }, b.about), h("span", { class: "updated" }, "Updated", h("time", {}, b.updated)))));
 fill(start, `Play ${bot.name}`); Brain.warm(bot.play.net);
 };
 const open = Free.open().filter((g) => g.actions.length);
