@@ -1311,7 +1311,7 @@ document.getElementById("toasts").append(t);
 setTimeout(() => t.remove(), 5000);
 }
 async function http(path) {
-const r = await fetch({ "examples": "data/examples.json?5374e045", "site": "data/site.json?28507fc0" }[path]);
+const r = await fetch({ "examples": "data/examples.json?5374e045", "site": "data/site.json?01ecdb97" }[path]);
 if (!r.ok) throw new Error("This part of the page could not be loaded");
 return r.json();
 }
@@ -1347,7 +1347,7 @@ box.value = now;
 return box;
 }
 const why = (note) => h("button", { type: "button", class: "why", "aria-label": note, "data-note": note }, "?");
-const botList = (now, choose) => App.bots.map((b, i) => h("button", { class: "bot", "aria-pressed": String(b === now), onclick: () => choose(b) }, h("span", { class: "level" }, i + 1), h("b", {}, b.name), h("small", { class: "muted" }, b.about), h("span", { class: "updated" }, "Updated", h("time", {}, b.updated))));
+const botList = (now, choose) => App.bots.map((b, i) => h("button", { class: "bot", "aria-pressed": String(b === now), onclick: () => choose(b) }, h("span", { class: "level" }, i + 1), h("b", {}, b.name), h("small", { class: "muted" }, b.about), h("span", { class: "updated" }, b.tag[0], h("span", {}, b.tag[1]))));
 const openGames = () => { const open = Free.open().filter((g) => g.actions.length); return open.length ? h("div", { class: "left" }, open.slice(0, 5).map((g) => h("a", { class: "button", href: `/free/${g.id}`, "data-link": true }, `Go on against ${g.bot.name}, ${ago(g.created)}`))) : ""; };
 const effortRows = (key, usual) => [h("div", { class: "efforts" }, Object.keys(EFFORT).map((k) => h("div", { class: "label" }, h("span", { class: "with-why" }, h("label", { for: `f-${k}` }, EFFORT[k][3]), why(EFFORT[k][4])), effortBox(`f-${k}`, k, effort(key, usual)[k], (n) => store.set(`${key}-${k}`, n))))),
 Card.place(h("div", { class: "cardline" }), () => [Card.box("f-card"), h("label", { for: "f-card" }, "Use graphics card"), why(CARD_NOTE), h("small", { class: "muted", role: "status" }, Card.state)])];
