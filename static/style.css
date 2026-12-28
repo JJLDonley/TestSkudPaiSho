@@ -482,3 +482,11 @@ main.game .pick { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 #back { margin-left: auto; white-space: nowrap; }
 .piles button.pile.quiet { border-color: transparent; box-shadow: none; outline-color: transparent; background: none; }
 @media (max-width: 860px) { main.game .info:empty { display: none; } main.game .between { min-height: 0; } }
+.cardline { display: flex; align-items: center; gap: 8px; }
+.cardline label { font-weight: 600; }
+.cardline small { margin-left: auto; }
+.cardline[hidden], .setrow[hidden] { display: none; }
+.setup { position: relative; }
+.setup .why { position: static; }
+.setup .why::after { left: 14px; right: 14px; width: auto; max-width: none; top: auto; bottom: auto; margin-top: 16px; transform: none; }
+.setup .why:not(:hover, :focus)::after { display: none; }

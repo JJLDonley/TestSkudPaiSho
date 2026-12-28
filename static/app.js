@@ -1361,21 +1361,34 @@ const open = Free.open().filter((g) => g.actions.length);
 $main.append(h("h1", {}, "Play against a bot"),
 open.length ? h("div", { class: "left" }, open.slice(0, 5).map((g) => h("a", { class: "button", href: `/free/${g.id}`, "data-link": true }, `Go on against ${g.bot.name}, ${ago(g.created)}`))) : "",
 h("div", { class: "choose" }, list, h("section", { class: "panel setup" }, h("label", { for: "f-side" }, "You play", side), accentBox,
-h("div", { class: "efforts" }, Object.keys(EFFORT).map((k) => h("div", { class: "label" }, h("span", { class: "with-why" }, h("label", { for: `f-${k}` }, EFFORT[k][3]), why(EFFORT[k][4])), effortBox(`f-${k}`, k, effort("bot")[k], (n) => store.set(`bot-${k}`, n))))), start,
+h("div", { class: "efforts" }, Object.keys(EFFORT).map((k) => h("div", { class: "label" }, h("span", { class: "with-why" }, h("label", { for: `f-${k}` }, EFFORT[k][3]), why(EFFORT[k][4])), effortBox(`f-${k}`, k, effort("bot")[k], (n) => store.set(`bot-${k}`, n))))),
+Card.place(h("div", { class: "cardline" }), () => [Card.box("f-card"), h("label", { for: "f-card" }, "Use graphics card"), why(CARD_NOTE), h("small", { class: "muted", role: "status" }, Card.state)]), start,
 h("small", { class: "muted" }, "The bot runs on your device, so your device limits how fast and how strong it plays."))));
 draw();
 return { title: "Play" };
 }
 const Card = {
-ok: false,
+ok: false, state: "", places: [],
 async check(waits = [500, 2000, 6000]) {
 if (!navigator.gpu) return;
 try { const a = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" }); Card.ok = !!a && !(a.info && a.info.isFallbackAdapter); } catch (e) { Card.ok = false; }
-if (Card.ok) { if (App.page && App.page.title === "Settings") route(); } else if (waits.length) setTimeout(() => Card.check(waits.slice(1)), waits[0]);
+if (Card.ok) { Card.show(); if (Card.on()) Card.test(); } else if (waits.length) setTimeout(() => Card.check(waits.slice(1)), waits[0]);
 },
 on: () => Card.ok && store.get("card") === "on",
-failed() { if (!Card.ok) return; Card.ok = false; toast("The graphics card didn't work, so the bot uses the processor."); if (App.page && App.page.tab === "settings") App.page.draw(); },
+place(node, make) { Card.places = Card.places.filter((p) => p.node.isConnected).concat({ node, make }); fill(node, Card.ok ? make() : null); node.hidden = !Card.ok; return node; },
+show() { for (const { node, make } of Card.places) { fill(node, Card.ok ? make() : null); node.hidden = !Card.ok; } },
+box: (id) => { const b = h("input", { id, type: "checkbox", onchange: () => { store.set("card", b.checked ? "on" : "off"); Card.state = ""; if (b.checked) Card.test(); else Card.show(); } }); b.checked = Card.on(); return b; },
+async test() {
+if (Card.state) return;
+Card.state = "Checking…"; Card.show();
+let r = null;
+try { r = await Brain.ask({ net: App.bots[App.bots.length - 1].play.net, visits: 100, seconds: 20, accents: [[...ACCENTS], [...ACCENTS]], actions: [] }); } catch (e) {  }
+if (!Card.ok || !Card.on()) return;
+Card.state = r && r.card ? "Ready" : ""; Card.show();
+},
+failed() { if (!Card.ok) return; Card.ok = false; Card.state = ""; store.set("card", "off"); Card.show(); toast("The graphics card didn't work, so the bot uses the processor."); },
 };
+const CARD_NOTE = "Usually much faster, so the bot gets through more playouts in the same time. Turn it off if anything goes wrong.";
 const Lab = {
 KEY: "skudtest-review",
 save(g) { Lab.now = g; try { localStorage.setItem(Lab.KEY, JSON.stringify(g)); } catch (e) {  } },
@@ -1606,7 +1619,7 @@ if (skin) skin.value = skinNow().id;
 const tiles = h("select", { id: "g-tiles", onchange: () => { store.set("tiles", tiles.value); if (game) game.redraw(); else redraw(); } }, [["", "Flowers"], ["nobles", "Nobles"]].map(([v, t]) => h("option", { value: v }, t)));
 tiles.value = store.get("tiles") === "nobles" ? "nobles" : "";
 return h("div", { class: "setrows" }, skin ? row("g-skin", "Board", skin) : null, row("g-tiles", "Tiles", tiles), game && game.analysis ? game.analysis(row) : null,
-game && game.g && game.g.bot && !game.g.ended ? Object.keys(EFFORT).map((k) => row(`g-${k}`, EFFORT[k][3], effortBox(`g-${k}`, k, game.g.bot.play[k] || EFFORT[k][0], (n) => { game.g.bot = { ...game.g.bot, play: { ...game.g.bot.play, [k]: n } }; Free.save(game.g); store.set(`bot-${k}`, n); }), `${EFFORT[k][4]} Counts from the bot's next move.`)) : null, Card.ok ? row("g-card", "Use graphics card", flip("card", undefined, "off"), "Usually much faster, so the bot gets through more playouts in the same time. Turn it off if anything goes wrong.") : null,
+game && game.g && game.g.bot && !game.g.ended ? Object.keys(EFFORT).map((k) => row(`g-${k}`, EFFORT[k][3], effortBox(`g-${k}`, k, game.g.bot.play[k] || EFFORT[k][0], (n) => { game.g.bot = { ...game.g.bot, play: { ...game.g.bot.play, [k]: n } }; Free.save(game.g); store.set(`bot-${k}`, n); }), `${EFFORT[k][4]} Counts from the bot's next move.`)) : null, Card.place(h("div", { class: "setrow" }), () => [h("label", { for: "g-card" }, "Use graphics card", Card.state ? h("small", { class: "muted" }, ` ${Card.state}`) : null), why(CARD_NOTE), Card.box("g-card")]),
 row("g-sound", "Tile sound", sound),
 row("g-help", "Board hints", flip("help", (on) => { if (game) game.G.hints = on; }), "Marks partners and enemies of the tile you pick up, and says why a move isn't possible."),
 row("g-loose", "Loose placement", flip("loose", undefined, "off"), "Tiles land slightly off centre, as if put down by hand."),
