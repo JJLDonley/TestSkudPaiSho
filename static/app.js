@@ -768,6 +768,7 @@ head = [stone(G.toMove), mine || (G.legal.length && !now) ? "Your move" : `${G.p
 sub = G.phase === "opening" ? (mine ? `Choose the ${RANKED()} you both start with.` : "The opening is being chosen.") + (G.openBy !== null && G.time.kind !== "days" ? " The clocks start after that." : "")
 : !mine ? (other && !other.online ? `${other.name} is not connected.` : "") : G.phase === "bonus" ? this.bonusText(P) : `Move a flower${G.legal.some((a) => a.type === "plant") ? `, or ${W("plant")} one in a circled Gate` : ". Every Gate is taken, so nothing new can be planted"}.`;
 }
+if (now && this.count && this.count.n === G.log.length && !G.ended) sub = this.count.text;
 if (!now) sub = `Looking at move ${this.view} of ${G.log.length}.`;
 fill(this.status, h("h1", {}, head), h("p", { class: "muted" }, sub || "\u00a0"));
 const opening = mine && G.phase === "opening";
@@ -778,9 +779,9 @@ fill(this.pick, opening ? G.legal.map((a) => h("button", { onclick: () => this.p
 const skip = mine && G.legal.find((a) => a.type === "skip"), B = [];
 if (G.seat !== null && !G.ended) {
 if (skip) B.push(h("button", { class: "primary", onclick: () => this.play(skip) }, "End turn"));
-if (!G.log.length) B.push(h("button", { onclick: () => this.say("resign") }, "Call off"));
-else if (!this.unsure) B.push(h("button", { onclick: () => { this.unsure = true; this.draw(); } }, "Resign"));
-else B.splice(0, B.length, h("span", {}, "Resign this game?"), h("button", { class: "primary", onclick: () => this.say("resign") }, "Resign"), h("button", { onclick: () => { this.unsure = false; this.draw(); } }, "Keep playing"));
+const what = G.log.length || G.contest ? "Resign" : "Call off", asking = (on) => () => { this.unsure = on; this.draw(); };
+if (!this.unsure) B.push(h("button", { onclick: G.local && what === "Call off" ? () => this.say("resign") : asking(true) }, what));
+else B.splice(0, B.length, h("span", {}, `${what} this game?`), h("button", { class: "primary", onclick: () => { this.unsure = false; this.say("resign"); } }, what), h("button", { onclick: asking(false) }, "Keep playing"));
 }
 if (G.how === "abort") B.push(h("button", { class: "primary", onclick: () => this.say("rematch") }, "Rematch"));
 if (!now && !G.ended) B.push(h("button", { onclick: () => this.step(G.log.length) }, "Back to the game"));
@@ -990,11 +991,12 @@ find(id) { return Free.all().find((g) => g.id === id) || (Free.now && Free.now.i
 const Brain = {
 worker: null, net: null, waiting: null, count: 0, turn: Promise.resolve(),
 ask(q) { const p = Brain.turn.then(() => Brain._ask(q)); Brain.turn = p.catch(() => null); return p; },
-async _ask({ net, stop, ...q }) {
+async _ask({ net, stop, told, ...q }) {
+Brain.told = told || null;
 if (stop && stop()) return null;
 if (!Brain.worker) {
 Brain.worker = new Worker("static/worker.js?b0480386"); Brain.net = null;
-Brain.worker.onmessage = ({ data }) => { if (Brain.waiting && ["ready", "done", "error"].includes(data.is)) { const w = Brain.waiting; Brain.waiting = null; if (data.is === "error") w[1](new Error(data.text)); else w[0](data); } };
+Brain.worker.onmessage = ({ data }) => { if (data.is === "thinking") return void (Brain.told && Brain.told(data.visits)); if (Brain.waiting && ["ready", "done", "error"].includes(data.is)) { const w = Brain.waiting; Brain.waiting = null; if (data.is === "error") w[1](new Error(data.text)); else w[0](data); } };
 Brain.worker.onerror = () => { if (Brain.waiting) { Brain.waiting[1](new Error("the AI could not be loaded")); Brain.waiting = null; } Brain.worker = null; };
 }
 const say = (m) => new Promise((ok, no) => { Brain.waiting = [ok, no]; Brain.worker.postMessage(m); });
@@ -1006,6 +1008,7 @@ await say({ do: "load", net: nets[net].file }); Brain.net = net;
 }
 const r = await say({ do: "think", id: ++Brain.count, card: Card.on(), ...q });
 if (r.broken) Card.failed();
+if (told) told(r.visits);
 return r;
 },
 warmed: new Set(),
@@ -1062,7 +1065,7 @@ if (g.ended || this.left || now.toMove === g.seat) return;
 const legal = this.rules.legal(), gone = () => this.left || !!g.ended || g.actions.length !== n, began = performance.now(), p = g.bot.play;
 try {
 let r;
-const a = legal.length === 1 ? legal[0] : (r = await Brain.ask({ net: p.net, visits: p.visits, style: p.style, loose: p.loose, seconds: p.seconds || 12, accents: g.accents, actions: [...g.actions], stop: gone }) || {}).action;
+const a = legal.length === 1 ? legal[0] : (r = await Brain.ask({ net: p.net, visits: p.visits, style: p.style, loose: p.loose, seconds: p.seconds || 12, told: (v) => this.counted(v, p.visits), accents: g.accents, actions: [...g.actions], stop: gone }) || {}).action;
 await new Promise((ok) => setTimeout(ok, 600 - (performance.now() - began)));
 if (!gone()) { if (r && r.moves && r.moves.length) Notes.keep(g, p.net, n, Notes.search(r, now.toMove)); this.move(a); }
 } catch (e) {
@@ -1370,14 +1373,20 @@ draw();
 return { title: "Play" };
 }
 const Card = {
-ok: false, state: "", places: [],
+ok: false, bad: false, asking: false, state: "", places: [],
 async check(waits = [500, 2000, 6000]) {
-if (!navigator.gpu) return;
+if (!navigator.gpu || Card.ok || Card.bad || Card.asking) return;
+Card.asking = true;
+for (const wait of [...waits, null]) {
 try { const a = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" }); Card.ok = !!a && !(a.info && a.info.isFallbackAdapter); } catch (e) { Card.ok = false; }
-if (Card.ok) { Card.show(); if (Card.on()) Card.test(); } else if (waits.length) setTimeout(() => Card.check(waits.slice(1)), waits[0]);
+if (Card.ok || wait === null) break;
+await new Promise((f) => setTimeout(f, wait));
+}
+Card.asking = false;
+if (Card.ok) { Card.show(); if (Card.on()) Card.test(); }
 },
 on: () => Card.ok && store.get("card") === "on",
-place(node, make) { Card.places = Card.places.filter((p) => p.node.isConnected).concat({ node, make }); fill(node, Card.ok ? make() : null); node.hidden = !Card.ok; return node; },
+place(node, make) { if (!Card.ok) Card.check(); Card.places = Card.places.filter((p) => p.node.isConnected).concat({ node, make }); fill(node, Card.ok ? make() : null); node.hidden = !Card.ok; return node; },
 show() { for (const { node, make } of Card.places) { fill(node, Card.ok ? make() : null); node.hidden = !Card.ok; } },
 box: (id) => { const b = h("input", { id, type: "checkbox", onchange: () => { store.set("card", b.checked ? "on" : "off"); Card.state = ""; if (b.checked) Card.test(); else Card.show(); } }); b.checked = Card.on(); return b; },
 async test() {
@@ -1388,9 +1397,15 @@ try { r = await Brain.ask({ net: App.bots[App.bots.length - 1].play.net, visits:
 if (!Card.ok || !Card.on()) return;
 Card.state = r && r.card ? "Ready" : ""; Card.show();
 },
-failed() { if (!Card.ok) return; Card.ok = false; Card.state = ""; store.set("card", "off"); Card.show(); toast("The graphics card didn't work, so the bot uses the processor."); },
+failed() { if (!Card.ok) return; Card.ok = false; Card.bad = true; Card.state = ""; store.set("card", "off"); Card.show(); toast("The graphics card didn't work, so the bot uses the processor."); },
 };
 const CARD_NOTE = "Usually much faster, so the bot gets through more playouts in the same time. Turn it off if anything goes wrong.";
+FreeGame.prototype.counted = function (done, most) {
+if (this.left || this.g.ended) return;
+this.count = { n: this.g.actions.length, text: `${done.toLocaleString("en")} of ${most.toLocaleString("en")} playouts` };
+const line = this.status.querySelector("p");
+if (line && this.view === null) line.textContent = this.count.text;
+};
 const Lab = {
 KEY: "skudtest-review",
 save(g) { Lab.now = g; try { localStorage.setItem(Lab.KEY, JSON.stringify(g)); } catch (e) {  } },

@@ -436,6 +436,8 @@ legend .why::after { bottom: auto; top: calc(100% + 7px); left: 0; width: 280px;
 .pick .squares { width: 32px; height: 42px; flex: none; margin: -3px 0; }
 .four { display: grid; grid-template-columns: 1fr 1fr; }
 .four[hidden] { display: none; }
+dialog.ask { width: min(400px, calc(100vw - 24px)); }
+dialog.ask p { margin: 0; }
 .choose { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; align-items: start; }
 .bots { display: grid; gap: 8px; }
 .bot { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 2px 12px; text-align: left; white-space: normal; padding: 10px 14px; }
