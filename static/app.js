@@ -720,7 +720,7 @@ bonds: new Set(t.x === undefined ? [] : [...targets.keys()].filter((k) => allies
 }
 draw() {
 const G = this.G, P = this.pos(), t = this.targets(this.sel);
-const open = this.myMove() && !this.sel ? [...new Set(G.legal.filter((a) => a.type === "plant" && CIRCLE.includes(a.kind)).map((a) => a.at.join()))].map((k) => k.split(",").map(Number)) : [];
+const open = this.myMove() && !this.sel && !this.looking ? [...new Set(G.legal.filter((a) => a.type === "plant" && CIRCLE.includes(a.kind)).map((a) => a.at.join()))].map((k) => k.split(",").map(Number)) : [];
 const blocking = this.gateBlocks() ? G.tiles.filter((q) => q.waiting && q.owner === G.toMove).map((q) => [q.x, q.y]) : [];
 const mine = G.seat ?? (App.me ? G.players.findIndex((p) => p.name === App.me.name) : -1), low = mine === 0 ? 0 : 1;
 this.board.face(low);
@@ -742,7 +742,7 @@ const piles = (tray) => KINDS.map((k) => {
 const n = P.reserve[o][k];
 if (!n) return h("span", { class: "pile none" });
 const can = o === P.toMove && usable.has(k), on = this.sel && this.sel.type === "reserve" && this.sel.kind === k;
-const props = { class: `pile${can ? " usable" : ""}${on ? " on" : ""}`, title: `${theme.names[k]}, ${n} left`, onmouseenter: () => this.tell(theme.names[k], (o === mine && CIRCLE.includes(k) && this.gateBlocks() ? "Not now: you still have a flower in a Gate. " : "") + aboutPiece(k)) };
+const props = { class: `pile${can ? (this.looking ? " quiet" : " usable") : ""}${on ? " on" : ""}`, title: `${theme.names[k]}, ${n} left`, onmouseenter: () => this.tell(theme.names[k], (o === mine && CIRCLE.includes(k) && this.gateBlocks() ? "Not now: you still have a flower in a Gate. " : "") + aboutPiece(k)) };
 const face = [pile(k, o, n), tray ? h("span", { class: "left" }, n) : null];
 return can ? h("button", { ...props, onpointerdown: (e) => this.grab(e, { type: "reserve", kind: k }), "aria-label": `${theme.names[k]}, ${n} left`, onclick: () => { this.sel = on ? null : { type: "reserve", kind: k }; this.draw(); } }, face) : h("span", props, face);
 });
@@ -751,7 +751,7 @@ fill(this.seats[o], h("div", { class: "name" }, stone(o), person(p, !p.anon), ch
 if (o === mine) fill(this.tray, piles(true));
 }
 }
-gateBlocks() { return this.myMove() && this.G.phase === "bonus" && this.G.tiles.some((t) => t.owner === this.G.toMove && t.waiting); }
+gateBlocks() { return this.myMove() && !this.looking && this.G.phase === "bonus" && this.G.tiles.some((t) => t.owner === this.G.toMove && t.waiting); }
 bonusText(P) {
 const has = (l) => l.some((k) => P.reserve[P.toMove][k]), can = [has(ACCENTS) ? "place an Accent Tile" : null, this.gateBlocks() ? (has(["L", "O"]) ? `${W("plant")} the ${theme.names.L} or ${theme.names.O}` : null) : `${W("plant")} any flower in an open Gate`].filter(Boolean);
 return `New ${W("harmony")}! You may ${can.join(", or ")}.${this.gateBlocks() ? " Basic Flower Tiles must wait: you still have a flower in a Gate (dashed red)." : ""}`;
@@ -781,7 +781,7 @@ if (skip) B.push(h("button", { class: "primary", onclick: () => this.play(skip) 
 B.push(h("button", { onclick: () => { if (confirm(G.log.length || G.contest ? "Resign this game?" : "Call off this game?")) this.say("resign"); } }, G.log.length || G.contest ? "Resign" : "Call off"));
 }
 if (G.seat !== null && G.ended) B.push(h("button", { class: "primary", onclick: () => this.say("rematch") }, "Rematch"));
-if (G.ended && G.log.length) B.push(h("button", { title: "Save this game as a file.", onclick: () => Sgf.save(`${G.players[1].name}-${G.players[0].name}-${new Date(G.created * 1000).toISOString().slice(0, 10)}`, Sgf.game(G)) }, "Save as SGF"), h("button", { onclick: () => Lab.game(this.g) }, "Open in Review"));
+if (G.ended && G.log.length) B.push(...analysisButtons(this), h("button", { title: "Save this game as a file.", onclick: () => Sgf.save(`${G.players[1].name}-${G.players[0].name}-${new Date(G.created * 1000).toISOString().slice(0, 10)}`, Sgf.game(G)) }, "Download SGF"));
 if (!now && !G.ended) B.push(h("button", { onclick: () => this.step(G.log.length) }, "Back to the game"));
 fill(this.acts, B);
 }
@@ -811,12 +811,10 @@ if (row) view.scrollTop = row.offsetTop - view.offsetTop - view.clientHeight / 2
 drawReview() {
 const R = this.R, n = this.G.log.length + 1, known = R ? R.evals.slice(0, -1).filter(Boolean).length : 0, i = this.at(), box = this.review;
 const ask = () => this.say("review", { id: this.G.gameId || this.id });
-if (this.open && !this.net && !known) return fill(box, h("p", {}, "The analysis is off."), h("button", { class: "primary", onclick: ask }, "Turn it on"));
 if (!R) return fill(box);
 const parts = [], e = R.evals[i], g = R.grades[i];
-const busy = this.open ? this.net && !R.failed : R.running;
-if (busy && known < n - 1) parts.push(h("p", { class: "muted" }, `Looking at the game: ${known} of ${n - 1} positions.`), h("progress", { max: n - 1, value: known }));
-else if (known < n - 1 && !busy && (!this.open || this.net)) parts.push(h("p", {}, "The analysis stopped."), h("button", { onclick: ask }, "Try again"));
+if (known < n - 1 && (this.open || R.running)) parts.push(h("p", { class: "muted" }, `Looking at the game: ${known} of ${n - 1} positions.`), h("progress", { max: n - 1, value: known }));
+
 const svg = el("svg", { viewBox: `0 0 ${Math.max(1, n - 1)} 100`, preserveAspectRatio: "none", class: "graph", role: "img", "aria-label": "Win chance during the game" });
 el("rect", { width: Math.max(1, n - 1), height: 100, class: "wr1" }, svg);
 const pts = R.evals.map((q, k) => q && [k, 100 - q.host * 100]).filter(Boolean);
@@ -847,7 +845,7 @@ this.tell(theme.names[t.kind], (caught ? `Trapped by the ${theme.names.O}. ` : t
 } else if (p) {
 const L = land(...p), pieces = "pieces";
 this.tell(pointName(p), p[0] === 0 && p[1] === 0 ? `The centre. A ${W("circle")} goes around it without touching it.` : { gate: "An open Gate. Either player may plant a flower of any colour here.", wild: "Any flower may stop here.", red: "Red Garden. White flowers cannot stop here.", white: "White Garden. Red flowers cannot stop here." }[L]);
-} else fill(this.info, h("span", { class: "muted" }, "Point at a tile to see what it does."));
+} else fill(this.info, this.open || this.G.ended ? null : h("span", { class: "muted" }, "Point at a tile to see what it does."));
 }
 }
 const AI_CONTRACT = 2;
@@ -1452,7 +1450,7 @@ function sgfHelp() {
 const c = (t) => h("code", {}, t), table = (head, rows) => h("div", { class: "scroll" }, h("table", { class: "list sgf" }, h("tr", {}, head.map((t) => h("th", {}, t))), rows.map((r) => h("tr", {}, r.map((x) => h("td", {}, x))))));
 const N = theme.names, code = (k) => h("span", { class: "tilecode" }, pieceIcon(k, 0, 26), c(Sgf.CODES[k]), N[k]);
 return [h("h2", { class: "group", id: "sgf" }, "SGF"),
-h("p", {}, "SGF stands for Smart Game Format. It keeps game files small: only the moves are written down, so a whole game is a few hundred characters of plain text. You get the file with Save as SGF, under a finished game or on the review board."),
+h("p", {}, "SGF stands for Smart Game Format. It keeps game files small: only the moves are written down, so a whole game is a few hundred characters of plain text. You get the file with Download SGF, under a finished game or on the review board."),
 h("pre", { class: "sgf" }, "(;FF[4]CA[UTF-8]GM[99]RU[Skud Pai Sho]GT[RWKB]HT[RRKB]PG[You]PH[Nobles B12]RE[G+Ring]\n;G[W3]\n;G[R5@Q9]\n;H[I17-K17]\n;G[Q9-L9]\n…\n;G[I1-J3+W3@A9]\n…\n;G[J3-J6#])"),
 h("h3", {}, "Intersections"), h("p", {}, "A letter from A to Q and a number from 1 to 17, as along the edges of the board. Guest's first flower starts at ", c("I1"), ", Host's at ", c("I17"), ". The centre is ", c("I9"), "."),
 h("h3", {}, "Tiles"), h("div", { class: "codes" }, KINDS.map(code)),
@@ -1478,7 +1476,7 @@ class Study extends Game {
 constructor() {
 super("review");
 this.g = Lab.load(); this.open = true; this.left = false; this.title = "Review"; this.tab = "review"; this.turn = 0; this.seen = new Map();
-this.net = store.get("lab") ?? "n1"; this.most = effort("lab", { visits: 400, seconds: 30 });
+this.net = store.get("lab") || "n1"; this.job = null; this.most = effort("lab", { visits: 800, seconds: 30 });
 this.R = { evals: [], grades: [], running: false };
 Engine.open("static/ai/").then((e) => { if (this.left) return; this.rules = e; try { this.lay(Math.min(this.g.at || 0, this.g.actions.length)); } catch (x) { Lab.now = null; localStorage.removeItem(Lab.KEY); toast("That game could not be opened.", true); go("/review"); } },
 (e) => fill($main, h("p", { class: "empty" }, `The board could not be loaded: ${e.message}.`)));
@@ -1494,6 +1492,8 @@ this.positions = [rules.board()]; const log = [];
 let legal = n === 0 ? rules.moves() : [];
 g.actions.forEach((a, i) => { log.push(entryOf(this.positions[i], a)); if (!rules.x.ai_play(a)) throw new Error("not legal"); this.positions.push(rules.board()); if (i + 1 === n) legal = rules.moves(); });
 this.view = n === g.actions.length ? null : n;
+if (this.job && (this.job.line !== this.key(g.actions.length) || (!this.job.all && this.job.at !== n))) this.job = null;
+else if (this.job) this.job.done = 0;
 const now = this.positions[n];
 if (now.phase === "over") legal = [];
 g.at = n; Lab.save(g);
@@ -1514,15 +1514,24 @@ g.actions = [...g.actions.slice(0, n), a.id];
 this.lay(n + 1);
 }
 back() { const { g } = this, m = g.main; g.main = null; g.actions = m.actions; this.lay(m.at); }
-say(what) { if (what !== "review") return; if (!this.net) { this.net = "n1"; store.set("lab", "n1"); this.seen.clear(); this.mark(); } this.draw(); this.think(); }
+say() {}
 async think() {
-const turn = this.turn, n = this.at(), stop = () => this.left || turn !== this.turn, most = this.most.visits, line = this.g.actions.length;
-this.R.failed = false;
-if (!this.net) return;
+const turn = this.turn, n = this.at(), stop = () => this.left || turn !== this.turn, most = this.most.visits, quick = Math.min(200, most), all = this.g.actions.map((_, i) => i).concat(this.g.actions.length).reverse(), job = this.job;
 try {
-for (const visits of [...[100, 400, 1600, 5000].filter((v) => v < most), most]) if (!await this.look(n, visits, stop)) return;
-for (const visits of new Set([Math.min(100, most), most])) for (let i = line; i >= 0; i--) if (!await this.look(i, visits, stop)) return;
-} catch (e) { if (!stop()) { this.R.failed = true; this.draw(); toast(`Nobles could not look at this: ${e.message}.`, true); } }
+for (const visits of new Set([Math.min(100, most), quick])) if (!await this.look(n, visits, stop)) return;
+if (job) {
+for (const i of job.all ? [n, ...all.filter((i) => i !== n)] : [n]) {
+for (const visits of job.all ? [most] : [400, 1600, 5000].filter((v) => v < most).concat(most)) if (!await this.look(i, visits, stop)) return;
+job.done++; this.drawStatus();
+}
+this.job = null; this.drawStatus();
+}
+for (const i of all) if (!await this.look(i, quick, stop)) return;
+} catch (e) { if (!stop()) { this.job = null; this.draw(); toast(`Nobles could not look at this: ${e.message}.`, true); } }
+}
+examine(all) {
+this.job = this.job && this.job.all === all ? null : { all, done: 0, total: all ? this.g.actions.length + 1 : 1, line: this.key(this.g.actions.length), at: this.at() };
+this.turn++; Brain.hush(); this.draw(); this.think();
 }
 async look(n, visits, stop) {
 const seconds = this.most.seconds, key = this.key(n), was = this.seen.get(key);
@@ -1539,19 +1548,22 @@ seed() {
 const { g } = this, known = (g.notes || {})[this.net] || {}, line = g.main ? g.main.at : g.actions.length;
 for (const [i, note] of Object.entries(known)) if (i <= line && !this.seen.has(this.key(i))) this.seen.set(this.key(i), Notes.open(note, this.positions[i]));
 }
+get looking() { const { g } = this, n = this.at(); return n < g.actions.length || (n > 0 && !g.main && !!(g.result && g.result.how)); }
+analysis(row) {
+const again = () => { this.turn++; Brain.hush(); this.mark(); this.draw(); this.think(); };
+const who = h("select", { id: "f-lab", onchange: () => { this.net = who.value; store.set("lab", who.value); this.seen.clear(); again(); } }, App.bots.slice().reverse().map((b) => h("option", { value: b.play.net }, b.name)));
+who.value = this.net;
+return [row("f-lab", "Analysis", who), ...Object.keys(EFFORT).map((k) => row(`f-lab-${k}`, k === "seconds" ? "Seconds a position" : EFFORT[k][3], effortBox(`f-lab-${k}`, k, this.most[k], (n) => { this.most = { ...this.most, [k]: n }; store.set(`lab-${k}`, n); again(); })))];
+}
 drawStatus() {
 const { g, G } = this, P = this.pos(), n = this.at(), r = g.result, over = P.phase === "over", m = (P.endReason || "").match(/(\d+)-(\d+)$/);
 const head = over ? (P.winner === -1 ? "Draw" : [stone(P.winner), `${theme.players[P.winner]} wins${m ? "" : ` by ${W("circle")}`}`]) : [stone(P.toMove), `${theme.players[P.toMove]} to move`];
-const sub = over ? (m ? `Harmonies across the midlines: ${m[1]} to ${m[2]}.` : "") : P.phase === "opening" && !g.actions.length ? `Choose the ${RANKED()} both start with.` : P.phase === "bonus" ? this.bonusText(P).replace("You may", "They may") : `Move ${n} of ${g.actions.length}${g.main ? ", side line" : ""}${n === g.actions.length && !g.main && r && r.how ? `. ${resultText(r.winner, r.how)}` : ""}.`;
-fill(this.status, h("h1", {}, head), h("p", { class: "muted" }, sub || "\u00a0"));
-const opening = P.phase === "opening" && G.legal.length > 0, skip = G.legal.find((a) => a.type === "skip");
+const sub = over ? (m ? `Harmonies across the midlines: ${m[1]} to ${m[2]}.` : "") : P.phase === "opening" && !g.actions.length ? `Choose the ${RANKED()} both start with.` : `Move ${n} of ${g.actions.length}${P.phase === "bonus" ? ", Harmony Bonus" : ""}${g.main ? ", side line" : ""}${n === g.actions.length && !g.main && r && r.how ? `. ${resultText(r.winner, r.how)}` : ""}.`;
+fill(this.status, h("h1", {}, head), h("p", { class: "muted" }, sub || "\u00a0", g.main ? [" ", h("a", { href: "#/review/board", onclick: (e) => { e.preventDefault(); this.back(); } }, "Back to the game")] : null));
+const opening = P.phase === "opening" && G.legal.length > 0 && !this.looking, skip = !this.looking && G.legal.find((a) => a.type === "skip");
 this.pick.hidden = !opening;
 fill(this.pick, opening ? G.legal.map((a) => h("button", { onclick: () => this.play(a) }, pieceIcon(a.kind, 1, 32), theme.names[a.kind])) : null);
-const who = h("select", { id: "f-lab", "aria-label": "Who looks at the position", onchange: () => { this.net = who.value; store.set("lab", who.value); this.seen.clear(); this.turn++; Brain.hush(); this.mark(); this.draw(); this.think(); } }, App.bots.slice().reverse().map((b) => h("option", { value: b.play.net }, b.name)), h("option", { value: "" }, "Off"));
-who.value = this.net; who.disabled = this.R.running;
-const boxes = Object.keys(EFFORT).map((k) => { const b = effortBox(`f-lab-${k}`, k, this.most[k], (n) => { this.most = { ...this.most, [k]: n }; store.set(`lab-${k}`, n); this.turn++; Brain.hush(); this.think(); }); b.disabled = this.R.running; return h("label", { class: "who", for: `f-lab-${k}` }, k === "seconds" ? "Seconds" : EFFORT[k][3], b); });
-fill(this.acts, skip ? h("button", { class: "primary", onclick: () => this.play(skip) }, "End turn") : null, g.main ? h("button", { onclick: () => this.back() }, "Back to the game") : null,
-h("label", { class: "who", for: "f-lab" }, "Analysis", who), this.net ? boxes : null, g.actions.length ? h("button", { onclick: () => Sgf.save(`${g.names[1]}-${g.names[0]}`, Sgf.game({ ...G, ...this.outcome() })) }, "Save as SGF") : null, h("a", { class: "button", href: "/review", "data-link": true }, "Close"));
+fill(this.acts, skip ? h("button", { class: "primary", onclick: () => this.play(skip) }, "End turn") : null, g.actions.length ? [analysisButtons(this), h("button", { onclick: () => Sgf.save(`${g.names[1]}-${g.names[0]}`, Sgf.game({ ...G, ...this.outcome() })) }, "Download SGF")] : null);
 }
 outcome() {
 const e = this.positions[this.positions.length - 1], r = this.g.main ? null : this.g.result;
@@ -1582,11 +1594,12 @@ const { g } = this, known = (g.notes || {}).n1 || {}, deep = (q) => q && (!q[1] 
 const R = this.R = { evals: this.positions.map((b, i) => (deep(known[i]) ? Notes.open(known[i], b) : null)), grades: [], running: true };
 const draw = (all) => { R.grades = this.grades(R.evals); if (!this.left) { if (all) this.draw(); else gently(this); } };
 draw(true);
+let missed = 0;
 try {
 for (let i = R.evals.length - 1; i >= 0 && !this.left; i--) {
 if (R.evals[i]) continue;
 const e = await this.judge(g.actions.slice(0, i), 200, "n1");
-if (!e) continue;
+if (!e) { if (++missed > 9) break; i++; continue; }
 if (e.sims && e.sims < 200) e.short = 30;
 R.evals[i] = e; Notes.keep(g, "n1", i, Notes.pack(e)); Free.note(g); draw();
 }
@@ -1594,6 +1607,31 @@ R.evals[i] = e; Notes.keep(g, "n1", i, Notes.pack(e)); Free.note(g); draw();
 R.running = false; this.studying = false; draw(true);
 };
 Free.note = (g) => { try { localStorage.setItem("skudtest-free", JSON.stringify(Free.all().map((x) => (x.id === g.id ? g : x)))); } catch (e) {  } };
+const analysisButtons = (page) => [[false, "Analyze", "Look longer at this position."], [true, "Full analysis", "Look longer at every position of the game."]].map(([all, name, note]) => {
+const on = page.job && page.job.all === all;
+return h("button", { title: on ? "Stop" : note, "aria-pressed": String(!!on), onclick: () => page.examine(all) }, on ? (all ? `Stop, ${page.job.done} of ${page.job.total}` : "Stop") : name);
+});
+FreeGame.prototype.examine = async function (all) {
+const { g } = this, most = effort("lab", { visits: 800, seconds: 30 }), n = this.at(), line = this.positions.map((_, i) => i).reverse();
+if (this.job && this.job.all === all) { this.job = null; Brain.hush(); return this.draw(); }
+const job = this.job = { all, done: 0, total: all ? line.length : 1 }, stop = () => this.left || this.job !== job;
+this.draw();
+try {
+for (const i of all ? line : [n]) {
+const was = ((g.notes || {}).n1 || {})[i];
+if (!was || (was[1] && was[1] < most.visits && was[3] < most.seconds)) {
+const e = await this.judge(g.actions.slice(0, i), most.visits, "n1", stop, most.seconds);
+if (stop() || !e) break;
+if (e.sims && e.sims < most.visits) e.short = most.seconds;
+Notes.keep(g, "n1", i, Notes.pack(e)); Free.note(g);
+this.R.evals[i] = Notes.open(g.notes.n1[i], this.positions[i]); this.R.grades = this.grades(this.R.evals);
+}
+if (stop()) break;
+job.done++; gently(this);
+}
+} catch (e) { if (!stop()) toast(`The analysis stopped: ${e.message}.`, true); }
+if (this.job === job) { this.job = null; if (!this.left) this.draw(); }
+};
 function settingRows(game, redraw = () => {}) {
 const row = (id, name, input, note) => h("div", { class: "setrow" }, h("label", { for: id }, name), note ? h("button", { type: "button", class: "why", "aria-label": note, "data-note": note }, "?") : h("span"), input);
 const flip = (key, then = () => {}, usual = "on") => { const b = h("input", { id: `g-${key}`, type: "checkbox", onchange: () => { store.set(key, b.checked ? "on" : "off"); then(b.checked); if (game) game.draw(); } }); b.checked = (store.get(key) || usual) !== "off"; return b; };
@@ -1602,7 +1640,7 @@ const skin = game && h("select", { id: "g-skin", onchange: () => { wearSkin(skin
 if (skin) skin.value = skinNow().id;
 const tiles = h("select", { id: "g-tiles", onchange: () => { store.set("tiles", tiles.value); if (game) game.redraw(); else redraw(); } }, [["", "Flowers"], ["nobles", "Nobles"]].map(([v, t]) => h("option", { value: v }, t)));
 tiles.value = store.get("tiles") === "nobles" ? "nobles" : "";
-return h("div", { class: "setrows" }, skin ? row("g-skin", "Board", skin) : null, row("g-tiles", "Tiles", tiles),
+return h("div", { class: "setrows" }, skin ? row("g-skin", "Board", skin) : null, row("g-tiles", "Tiles", tiles), game && game.analysis ? game.analysis(row) : null,
 game && game.g && game.g.bot && !game.g.ended ? Object.keys(EFFORT).map((k) => row(`g-${k}`, EFFORT[k][3], effortBox(`g-${k}`, k, game.g.bot.play[k] || EFFORT[k][0], (n) => { game.g.bot = { ...game.g.bot, play: { ...game.g.bot.play, [k]: n } }; Free.save(game.g); store.set(`bot-${k}`, n); }), `${EFFORT[k][4]} Counts from the bot's next move.`)) : null, row("g-sound", "Tile sound", sound),
 row("g-help", "Board hints", flip("help", (on) => { if (game) game.G.hints = on; }), "Marks partners and enemies of the tile you pick up, and says why a move isn't possible."),
 row("g-loose", "Loose placement", flip("loose", undefined, "off"), "Tiles land slightly off centre, as if put down by hand."),
