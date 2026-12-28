@@ -1002,7 +1002,9 @@ const nets = await (await fetch("static/ai/nets/nets.json")).json();
 if (!nets[net]) throw new Error("the network of this bot is missing");
 await say({ do: "load", net: nets[net].file }); Brain.net = net;
 }
-return say({ do: "think", id: ++Brain.count, ...q });
+const r = await say({ do: "think", id: ++Brain.count, card: Card.on(), ...q });
+if (r.broken) Card.failed();
+return r;
 },
 warmed: new Set(),
 async warm(net) {
@@ -1329,7 +1331,7 @@ draw();
 return box;
 }
 const EFFORT = {
-visits: [800, 1, 10000, "Playouts", "How many positions the bot looks at before a move, 10000 at most. More makes it stronger and slower."],
+visits: [800, 1, 30000, "Playouts", "How many positions the bot looks at before a move, 30000 at most. More makes it stronger and slower."],
 seconds: [12, 1, 600, "Seconds a move", "The bot moves after this time, even if it hasn't done all its playouts. 600 at most."],
 };
 const within = (what, v, now) => { const [, least, most] = EFFORT[what], n = Math.round(Number(v)); return v === "" || !Number.isFinite(n) ? now : Math.max(least, Math.min(most, n)); };
@@ -1364,6 +1366,16 @@ h("small", { class: "muted" }, "The bot runs on your device, so your device limi
 draw();
 return { title: "Play" };
 }
+const Card = {
+ok: false,
+async check(waits = [500, 2000, 6000]) {
+if (!navigator.gpu) return;
+try { const a = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" }); Card.ok = !!a && !(a.info && a.info.isFallbackAdapter); } catch (e) { Card.ok = false; }
+if (Card.ok) { if (App.page && App.page.title === "Settings") route(); } else if (waits.length) setTimeout(() => Card.check(waits.slice(1)), waits[0]);
+},
+on: () => Card.ok && store.get("card") === "on",
+failed() { if (!Card.ok) return; Card.ok = false; toast("The graphics card didn't work, so the bot uses the processor."); if (App.page && App.page.tab === "settings") App.page.draw(); },
+};
 const Lab = {
 KEY: "skudtest-review",
 save(g) { Lab.now = g; try { localStorage.setItem(Lab.KEY, JSON.stringify(g)); } catch (e) {  } },
@@ -1594,7 +1606,8 @@ if (skin) skin.value = skinNow().id;
 const tiles = h("select", { id: "g-tiles", onchange: () => { store.set("tiles", tiles.value); if (game) game.redraw(); else redraw(); } }, [["", "Flowers"], ["nobles", "Nobles"]].map(([v, t]) => h("option", { value: v }, t)));
 tiles.value = store.get("tiles") === "nobles" ? "nobles" : "";
 return h("div", { class: "setrows" }, skin ? row("g-skin", "Board", skin) : null, row("g-tiles", "Tiles", tiles), game && game.analysis ? game.analysis(row) : null,
-game && game.g && game.g.bot && !game.g.ended ? Object.keys(EFFORT).map((k) => row(`g-${k}`, EFFORT[k][3], effortBox(`g-${k}`, k, game.g.bot.play[k] || EFFORT[k][0], (n) => { game.g.bot = { ...game.g.bot, play: { ...game.g.bot.play, [k]: n } }; Free.save(game.g); store.set(`bot-${k}`, n); }), `${EFFORT[k][4]} Counts from the bot's next move.`)) : null, row("g-sound", "Tile sound", sound),
+game && game.g && game.g.bot && !game.g.ended ? Object.keys(EFFORT).map((k) => row(`g-${k}`, EFFORT[k][3], effortBox(`g-${k}`, k, game.g.bot.play[k] || EFFORT[k][0], (n) => { game.g.bot = { ...game.g.bot, play: { ...game.g.bot.play, [k]: n } }; Free.save(game.g); store.set(`bot-${k}`, n); }), `${EFFORT[k][4]} Counts from the bot's next move.`)) : null, Card.ok ? row("g-card", "Use graphics card", flip("card", undefined, "off"), "Usually much faster, so the bot gets through more playouts in the same time. Turn it off if anything goes wrong.") : null,
+row("g-sound", "Tile sound", sound),
 row("g-help", "Board hints", flip("help", (on) => { if (game) game.G.hints = on; }), "Marks partners and enemies of the tile you pick up, and says why a move isn't possible."),
 row("g-loose", "Loose placement", flip("loose", undefined, "off"), "Tiles land slightly off centre, as if put down by hand."),
 row("g-names", "Coordinates", flip("names", (on) => { if (game) { game.boardBox.classList.toggle("named", on); game.board.names = on; game.board.build(); } }, "off")),
@@ -1636,7 +1649,7 @@ window.scrollTo(0, 0);
 }
 (async () => {
 try { const d = await http("site"); SKINS = d.skins; App.bots = d.bots; } catch (e) { $main.append(h("p", { class: "empty" }, "The page could not be loaded. Try again in a moment.")); return; }
-wearSkin();
+wearSkin(); Card.check();
 window.addEventListener("hashchange", route);
 route();
 })();
