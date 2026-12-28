@@ -1,4 +1,6 @@
 "use strict";
+const STALKS = "M-0.08,0.72 Q-0.62,0.1 -0.3,-0.52 M0.0,0.72 Q-0.02,-0.06 0.34,-0.46 M0.08,0.72 Q0.2,0.26 0.62,0.02";
+const LEAVES = [[-0.327, 0.348, -62, -0.13], [-0.399, 0.131, -50, -0.13], [-0.419, -0.086, -36, -0.13], [-0.386, -0.303, -23, -0.13], [-0.3, -0.52, 27, -0.091], [0.022, 0.286, -30, -0.13], [0.067, 0.065, -23, -0.13], [0.135, -0.133, -15, -0.13], [0.226, -0.308, -6, -0.13], [0.34, -0.46, 42, -0.091], [0.179, 0.464, -10, -0.13], [0.262, 0.333, -2, -0.13], [0.363, 0.215, 7, -0.13], [0.482, 0.111, 15, -0.13], [0.62, 0.02, 60, -0.091]];
 const GLYPHS = {
 Rock: { f: "M-8.2,5.2 C-9.4,1.6 -7.2,-2 -4.4,-4.6 C-1.8,-7.4 3,-7 5.4,-3.8 C7.8,-1.2 9.4,2.2 8.2,5.2 C7.4,6.9 -7.4,6.9 -8.2,5.2 Z", c: "M-3.6,-2 C-2,-3.8 0.6,-4.4 2.6,-3.6 M-5.6,2 C-5.3,0.9 -4.8,0 -4.2,-0.8" },
 Boat: { f: "M-8.6,3.4 C-5.6,4.4 5.6,4.4 8.6,3.4 C8.2,6 6.6,7.8 4.6,7.8 L-4.6,7.8 C-6.6,7.8 -8.2,6 -8.6,3.4 Z M0.6,-8.4 C5,-6.4 7.2,-2.6 7,1.6 C5,2.2 2.6,2.3 0.6,2.2 Z M-1.6,-5.4 C-4.6,-3.8 -6.4,-1.2 -6.6,1.6 C-5,2.1 -3.2,2.3 -1.6,2.2 Z" },
@@ -185,8 +187,9 @@ el("circle", { cy: -0.03, r: 0.1, fill: disc, stroke: "none" }, o);
 el("circle", { r: r * 0.5, fill: "none", stroke: ink, "stroke-width": r * 0.12 }, g);
 for (let i = 0; i < 4; i++) el("line", { y1: -r * 0.5, y2: r * 0.5, stroke: ink, "stroke-width": r * 0.09, transform: `rotate(${45 * i})` }, g);
 } else if (kind === "Knotweed") {
-for (let i = 0; i < 6; i++) el("path", { d: "M0,-1.9 C-2.9,-3.8 -2.6,-7 0,-8.8 C2.6,-7 2.9,-3.8 0,-1.9 Z", fill: ink, stroke: ink, "stroke-width": 0.5, "stroke-linejoin": "round", transform: `scale(${r * 0.074}) rotate(${60 * i})` }, g);
-el("circle", { r: r * 0.085, fill: ink }, g);
+const s = el("g", { transform: `scale(${r})` }, g);
+el("path", { d: STALKS, fill: "none", stroke: ink, "stroke-width": 0.085, "stroke-linecap": "round" }, s);
+for (const [x, y, turn, out] of LEAVES) el("ellipse", { cy: out, rx: 0.07, ry: 0.13, fill: ink, transform: `translate(${x},${y}) rotate(${turn})` }, s);
 } else {
 const s = el("g", { transform: `scale(${r * 0.07})`, "stroke-linejoin": "round", "stroke-linecap": "round" }, g), d = GLYPHS[kind];
 el("path", { d: d.f, fill: ink, stroke: ink, "stroke-width": 0.8 }, s);
@@ -1094,7 +1097,7 @@ return { name: loss >= 0.3 ? "blunder" : loss >= 0.2 ? "mistake" : loss >= 0.1 ?
 const freeRows = () => { const done = Free.all().filter((g) => g.ended && g.how !== "abort"); return done.length ? h("table", { class: "list" }, h("tr", {}, ["Host", "Guest", "Result", "Moves"].map((t) => h("th", {}, t))),
 done.map((g) => h("tr", {}, Free.players(g).map((p) => h("td", {}, person(p, !p.anon))), h("td", {}, h("a", { href: `/free/${g.id}`, "data-link": true }, resultText(g.winner, g.how))), h("td", {}, g.actions.length)))) : null; };
 function pieceSections() {
-const N = theme.names, s = theme.short, many = "pieces";
+const N = theme.names, s = theme.short, many = "tiles";
 const H1 = W("harmony"), Hs = W("harmonies"), PL = W("plant"), an = (w) => `${/^[aeiou]/i.test(w) ? "an" : "a"} ${w}`, pics = {};
 const pic = (key, before, after) => { const box = h("div", { class: "pictures" }); (pics[key] = pics[key] || []).push([box, before, after]); return box; };
 const wheelRule = (r, w) => h("ul", {}, [r, w].map((k) => h("li", {}, h("b", {}, N[k]), `: ${H1} with ${alliesOf(k).map((q) => N[q]).join(" and ")}. ${W("clash")[0].toUpperCase() + W("clash").slice(1)} with ${N[foeOf(k)]}.`)));
