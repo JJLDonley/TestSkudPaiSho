@@ -337,7 +337,7 @@ c.addEventListener("mouseleave", () => this.onHover(null));
 }
 places(P) {
 const out = new Map(), now = new Map();
-if (store.get("loose") === "off") return out;
+if (store.get("loose") !== "on") return out;
 const landed = {};
 P.log.forEach((e, i) => { const d = e.desc, p = d && (d.to || d.at); if (p) landed[`${p[0]},${p[1]}`] = i; });
 const fresh = [];
@@ -1560,7 +1560,7 @@ Study.prototype.judge = FreeGame.prototype.judge;
 Study.prototype.grades = FreeGame.prototype.grades;
 function settingRows(game, redraw = () => {}) {
 const row = (id, name, input, note) => h("div", { class: "setrow" }, h("label", { for: id }, name), note ? h("button", { type: "button", class: "why", "aria-label": note, "data-note": note }, "?") : h("span"), input);
-const flip = (key, then = () => {}) => { const b = h("input", { id: `g-${key}`, type: "checkbox", onchange: () => { store.set(key, b.checked ? "on" : "off"); then(b.checked); if (game) game.draw(); } }); b.checked = store.get(key) !== "off"; return b; };
+const flip = (key, then = () => {}, usual = "on") => { const b = h("input", { id: `g-${key}`, type: "checkbox", onchange: () => { store.set(key, b.checked ? "on" : "off"); then(b.checked); if (game) game.draw(); } }); b.checked = (store.get(key) || usual) !== "off"; return b; };
 const sound = h("input", { id: "g-sound", type: "checkbox", onchange: () => (sound.checked ? Motion.setVoice("shogi") : Motion.setSound(false)) }); sound.checked = Motion.soundOn();
 const skin = game && h("select", { id: "g-skin", onchange: () => { wearSkin(skin.value); game.redraw(); } }, SKINS.map((s) => h("option", { value: s.id }, s.name)));
 if (skin) skin.value = skinNow().id;
@@ -1569,7 +1569,7 @@ tiles.value = store.get("tiles") === "nobles" ? "nobles" : "";
 return h("div", { class: "setrows" }, skin ? row("g-skin", "Board", skin) : null, row("g-tiles", "Tiles", tiles),
 game && game.g && game.g.bot && !game.g.ended ? Object.keys(EFFORT).map((k) => row(`g-${k}`, EFFORT[k][3], effortBox(`g-${k}`, k, game.g.bot.play[k] || EFFORT[k][0], (n) => { game.g.bot = { ...game.g.bot, play: { ...game.g.bot.play, [k]: n } }; Free.save(game.g); store.set(`bot-${k}`, n); }), `${EFFORT[k][4]} Counts from the bot's next move.`)) : null, row("g-sound", "Tile sound", sound),
 row("g-help", "Board hints", flip("help", (on) => { if (game) game.G.hints = on; }), "Marks partners and enemies of the tile you pick up, and says why a move isn't possible."),
-row("g-loose", "Loose placement", flip("loose"), "Tiles land slightly off centre, as if put down by hand."),
+row("g-loose", "Loose placement", flip("loose", undefined, "off"), "Tiles land slightly off centre, as if put down by hand."),
 row("g-names", "Coordinates", flip("names", (on) => { if (game) { game.boardBox.classList.toggle("named", on); game.board.names = on; game.board.build(); } })),
 row("g-drag", "Drag tiles", flip("drag"), "Pick a tile up and drop it where it goes. Clicking always works too."));
 }
