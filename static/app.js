@@ -1408,7 +1408,7 @@ function sgfHelp() {
 const c = (t) => h("code", {}, t), table = (head, rows) => h("div", { class: "scroll" }, h("table", { class: "list sgf" }, h("tr", {}, head.map((t) => h("th", {}, t))), rows.map((r) => h("tr", {}, r.map((x) => h("td", {}, x))))));
 const N = theme.names, code = (k) => h("span", { class: "tilecode" }, pieceIcon(k, 0, 26), c(Sgf.CODES[k]), N[k]);
 return [h("h2", { class: "group", id: "sgf" }, "SGF"),
-h("p", {}, "SGF is the text format Go players use for their games. Save as SGF under a finished game or on the review board gives you such a file. SGF has no moves for Skud Pai Sho, so the turns are written the way you see here, and Go programs can't show them."),
+h("p", {}, "SGF stands for Smart Game Format. It keeps game files small: only the moves are written down, so a whole game is a few hundred characters of plain text. You get the file with Save as SGF, under a finished game or on the review board."),
 h("pre", { class: "sgf" }, "(;FF[4]CA[UTF-8]GM[99]RU[Skud Pai Sho]GT[RWKB]HT[RRKB]PG[You]PH[Nobles B12]RE[G+Ring]\n;G[W3]\n;G[R5@Q9]\n;H[I17-K17]\n;G[Q9-L9]\n…\n;G[I1-J3+W3@A9]\n…\n;G[J3-J6#])"),
 h("h3", {}, "Intersections"), h("p", {}, "A letter from A to Q and a number from 1 to 17, as along the edges of the board. Guest's first flower starts at ", c("I1"), ", Host's at ", c("I17"), ". The centre is ", c("I9"), "."),
 h("h3", {}, "Tiles"), h("div", { class: "codes" }, KINDS.map(code)),
@@ -1425,7 +1425,7 @@ table(["Written", "Meaning"], [
 [c("+B@C5"), "The Boat removes the Accent Tile at C5."],
 [c("#"), "This turn closed the Harmony Ring."]]),
 h("h3", {}, "The first line"), table(["Written", "Meaning"], [
-[[c("FF"), " ", c("CA"), " ", c("GM")], "The version of SGF, the character set, and 99 for a game that isn't on SGF's own list."],
+[[c("FF"), " ", c("CA"), " ", c("GM")], "The version of SGF, the character set, and 99 for a game without a number of its own in SGF."],
 [c("RU"), "The rules."], [[c("GT"), " ", c("HT")], "The four Accent Tiles of Guest and Host: R, W, K and B."],
 [[c("PG"), " ", c("PH")], "The players, Guest and Host."], [c("DT"), "The date."],
 [c("RE"), h("span", {}, "The result: winner and how, such as ", c("G+Ring"), ", ", c("H+Midlines"), " or ", c("G+R"), " for a resignation. ", c("0"), " is a draw, ", c("?"), " an unfinished game.")]])];
