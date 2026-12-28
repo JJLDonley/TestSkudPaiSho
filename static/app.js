@@ -30,6 +30,17 @@ O: "Traps enemy flowers on the 8 surrounding intersections. While your White Lot
 rank: "",
 },
 };
+const NOBLES = {
+3: { f: ["M0,-8.3 L6.7,-5.7 C7,1.2 4.6,5.8 0,8.6 C-4.6,5.8 -7,1.2 -6.7,-5.7 Z"], k: ["M-6.6,2.2 L0,-2.6 L6.6,2.2"] },
+4: { f: ["M-1.9,-8.4 L0.1,-6.2 C5,-6 7.2,-1.8 6.8,3.4 L6.3,7.2 L-4.6,7.2 C-4.4,4.2 -1.3,3.2 -0.3,0.4 C-1.9,1.5 -3.5,1.4 -4.6,2.9 L-6.9,2.4 L-7.6,-0.4 L-4.1,-4.7 Z"], c: ["M-3.3,-2.7 a1,1 0 1 0 2,0 a1,1 0 1 0 -2,0 Z"], k: ["M1.6,-3.8 C4,-2.4 4.4,0.8 3.6,3.6"] },
+5: { f: ["M-0.8,-8.6 L0.8,-8.6 L0.8,8.6 L-0.8,8.6 Z", "M-6.6,-6.9 L6.6,-6.9 L6.6,-5.3 L-6.6,-5.3 Z", "M-5.7,-5.3 L5.7,-5.3 L5.7,5 L2.9,2.5 L0,5 L-2.9,2.5 L-5.7,5 Z"], c: ["M0,-4 L2.3,-1.4 L0,1.2 L-2.3,-1.4 Z"] },
+L: { f: ["M-6.9,3.6 L-7.7,-3.4 L-3.9,-0.6 L0,-6.6 L3.9,-0.6 L7.7,-3.4 L6.9,3.6 Z", "M-6.8,4.6 L6.8,4.6 L6.5,7 L-6.5,7 Z", "M-1.2,-7.2 a1.2,1.2 0 1 0 2.4,0 a1.2,1.2 0 1 0 -2.4,0 Z"], c: ["M0,-1.8 L1.5,0.5 L0,2.6 L-1.5,0.5 Z"] },
+O: { f: ["M0,-8.6 C5.4,-6.8 7,-0.8 7,5.4 L3.6,7.2 L-3.6,7.2 L-7,5.4 C-7,-0.8 -5.4,-6.8 0,-8.6 Z"], c: ["M0,-4.8 C3.4,-3.6 4.4,0 3.4,2.8 C2.4,5 -2.4,5 -3.4,2.8 C-4.4,0 -3.4,-3.6 0,-4.8 Z"], r: ["M-2.8,-0.4 L-0.6,0.6 L-2.4,1.3 Z", "M2.8,-0.4 L0.6,0.6 L2.4,1.3 Z"] },
+Rock: { f: ["M-7.2,7 L-7.2,-6.6 L-4.2,-6.6 L-4.2,-3.8 L-1.5,-3.8 L-1.5,-6.6 L1.5,-6.6 L1.5,-3.8 L4.2,-3.8 L4.2,-6.6 L7.2,-6.6 L7.2,7 Z"], k: ["M-7.2,-0.5 L7.2,-0.5 M-7.2,3.2 L7.2,3.2 M-3,-0.5 L-3,-3.8 M3,-0.5 L3,-3.8 M0,-0.5 L0,3.2 M-4.8,-0.5 L-4.8,3.2 M4.8,-0.5 L4.8,3.2 M-3,3.2 L-3,7 M3,3.2 L3,7"], kw: 0.75 },
+Wheel: { f: ["M-2.3,0 L2.3,0 L3.8,7.4 L-3.8,7.4 Z", ...[45, 135, 225, 315].map((rot) => ({ d: "M-0.5,-1 L-0.5,-7.4 L2.9,-7.4 L2.9,-2.4 L0.5,-2.4 L0.5,-1 Z", rot, at: [0, -1.4] }))], c: ["M-1.1,7.4 L-1.1,5 A1.1,1.1 0 0 1 1.1,5 L1.1,7.4 Z", "M-0.8,-1.4 a0.8,0.8 0 1 0 1.6,0 a0.8,0.8 0 1 0 -1.6,0 Z"] },
+Knotweed: { l: ["M0.2,7.4 C0.8,3.6 -0.6,1.4 0,-1.6 C0.4,-3.8 1.6,-5 1.4,-7.4", "M0,1.6 C-2.4,0.6 -4.4,-0.4 -6.6,-0.2", "M-3.4,0 C-4,-2 -5,-3.4 -6.4,-4.2", "M0,-1.6 C-1.2,-3.4 -2.4,-4.6 -2.4,-6.8", "M0.2,3 C2.6,1.6 4.4,1.6 6.8,2", "M3.4,1.7 C4.2,-0.4 5.6,-1.6 6.4,-3.8", "M0.4,-3 C2,-3.4 3.4,-4.4 4,-6"], f: ["M-3.6,7.5 C-1.4,6.8 -0.9,5.4 -0.8,3.6 L1.2,3.6 C1.2,5.4 1.8,6.8 3.8,7.5 Z"] },
+Boat: { f: ["M-8,2.2 C-5.6,3.2 5.6,3.2 8,2.2 L5.8,6.8 L-5.8,6.8 Z", "M-4.6,1.9 C-4.8,-3.8 3,-3.8 2.8,1.9 C0.4,2.2 -2.2,2.2 -4.6,1.9 Z"], k: ["M-2.3,1.8 C-2.4,0 -2.2,-1.2 -1.7,-2.2 M0.4,1.8 C0.5,0 0.3,-1.2 -0.1,-2.2"], kw: 0.7, l: ["M6.8,-7 L4,2.4"] },
+};
 const Motion = (() => {
 const still = window.matchMedia("(prefers-reduced-motion: reduce)");
 const AROUND = [[-1, 1], [0, 1], [1, 1], [1, 0], [1, -1], [0, -1], [-1, -1], [-1, 0]];
@@ -168,7 +179,18 @@ if (parent) parent.appendChild(e);
 return e;
 }
 const col = (name, owner) => `var(--${name}${owner})`;
+function drawNoble(g, kind, owner, r) {
+const house = HOUSE[kind], disc = col("disc", owner), fill = col(house === "white" && !owner ? "ink" : house, owner);
+const d = NOBLES[CIRCLE.includes(kind) ? kind[1] : kind], s = el("g", { transform: `scale(${r / 10})` }, g);
+const at = (q) => (q.d ? { d: q.d, transform: `translate(${(q.at || [0, 0]).join(",")}) rotate(${q.rot})` } : { d: q });
+for (const q of d.f) el("path", { ...at(q), fill }, s);
+for (const q of d.l || []) el("path", { ...at(q), fill: "none", stroke: fill, "stroke-width": 1.25, "stroke-linecap": "round" }, s);
+for (const q of d.k || []) el("path", { ...at(q), fill: "none", stroke: disc, "stroke-width": d.kw || 1.3 }, s);
+for (const q of d.c || []) el("path", { ...at(q), fill: disc }, s);
+for (const q of d.r || []) el("path", { ...at(q), fill: col("red", owner) }, s);
+}
 function drawGlyph(g, kind, owner, r) {
+if (store.get("tiles") === "nobles") return drawNoble(g, kind, owner, r);
 const pale = HOUSE[kind] === "white" && !owner, ink = col("ink", owner), disc = col("disc", owner);
 const fill = pale ? "#fff" : col(HOUSE[kind], owner), line = pale ? ink : disc;
 if (CIRCLE.includes(kind)) {
@@ -1184,7 +1206,7 @@ const mark = () => { for (const c of skins.querySelectorAll(".skin")) { const on
 const show = () => { const svg = el("svg", { viewBox: "0 0 700 700", class: "board thumb", "aria-hidden": "true" }); fill(board, svg); new Board(svg).draw({ tiles: demo.map(([x, y, kind, owner]) => ({ x, y, kind, owner })), harmonies: [], log: [] }); fill(words, h("h2", {}, skinNow().name), h("p", { class: "muted" }, skinNow().about)); mark(); };
 const card = (s) => { const c = h("button", { class: "skin", "data-skin": s.id, title: s.about, onclick: () => { wearSkin(s.id); show(); } }, thumbnail(demo), h("b", {}, s.name)); wear(c, s); return c; };
 const drawSkins = () => { const at = skins.scrollTop; fill(skins, [["Light", false], ["Dark", true]].map(([name, dark]) => [h("h3", {}, name), h("div", { class: "skins" }, SKINS.filter((s) => s.dark === dark).map(card))])); show(); skins.scrollTop = at; };
-fill(box, h("p", { class: "muted" }, "Saved in this browser."), h("section", { class: "panel picker" }, h("div", { class: "chosen" }, board, words, settingRows()), skins));
+fill(box, h("p", { class: "muted" }, "Saved in this browser."), h("section", { class: "panel picker" }, h("div", { class: "chosen" }, board, words, settingRows(null, drawSkins)), skins));
 drawSkins();
 const on = skins.querySelector(".on"); if (on) skins.scrollTop += on.getBoundingClientRect().top - skins.getBoundingClientRect().top - 60;
 },
@@ -1536,13 +1558,15 @@ return r && r.how ? { ended: 1, result: r.winner, how: r.how } : {};
 }
 Study.prototype.judge = FreeGame.prototype.judge;
 Study.prototype.grades = FreeGame.prototype.grades;
-function settingRows(game) {
+function settingRows(game, redraw = () => {}) {
 const row = (id, name, input, note) => h("div", { class: "setrow" }, h("label", { for: id }, name), note ? h("button", { type: "button", class: "why", "aria-label": note, "data-note": note }, "?") : h("span"), input);
 const flip = (key, then = () => {}) => { const b = h("input", { id: `g-${key}`, type: "checkbox", onchange: () => { store.set(key, b.checked ? "on" : "off"); then(b.checked); if (game) game.draw(); } }); b.checked = store.get(key) !== "off"; return b; };
 const sound = h("input", { id: "g-sound", type: "checkbox", onchange: () => (sound.checked ? Motion.setVoice("shogi") : Motion.setSound(false)) }); sound.checked = Motion.soundOn();
 const skin = game && h("select", { id: "g-skin", onchange: () => { wearSkin(skin.value); game.redraw(); } }, SKINS.map((s) => h("option", { value: s.id }, s.name)));
 if (skin) skin.value = skinNow().id;
-return h("div", { class: "setrows" }, skin ? row("g-skin", "Board", skin) : null,
+const tiles = h("select", { id: "g-tiles", onchange: () => { store.set("tiles", tiles.value); if (game) game.redraw(); else redraw(); } }, [["", "Flowers"], ["nobles", "Nobles"]].map(([v, t]) => h("option", { value: v }, t)));
+tiles.value = store.get("tiles") === "nobles" ? "nobles" : "";
+return h("div", { class: "setrows" }, skin ? row("g-skin", "Board", skin) : null, row("g-tiles", "Tiles", tiles),
 game && game.g && game.g.bot && !game.g.ended ? Object.keys(EFFORT).map((k) => row(`g-${k}`, EFFORT[k][3], effortBox(`g-${k}`, k, game.g.bot.play[k] || EFFORT[k][0], (n) => { game.g.bot = { ...game.g.bot, play: { ...game.g.bot.play, [k]: n } }; Free.save(game.g); store.set(`bot-${k}`, n); }), `${EFFORT[k][4]} Counts from the bot's next move.`)) : null, row("g-sound", "Tile sound", sound),
 row("g-help", "Board hints", flip("help", (on) => { if (game) game.G.hints = on; }), "Marks partners and enemies of the tile you pick up, and says why a move isn't possible."),
 row("g-loose", "Loose placement", flip("loose"), "Tiles land slightly off centre, as if put down by hand."),
