@@ -562,7 +562,6 @@ wear(document.documentElement, skinNow());
 }
 const GRADES = { best: "Best move", good: "Good", inaccuracy: "Inaccuracy", mistake: "Mistake", blunder: "Blunder", forced: "Only move" };
 const RANKED = () => "Basic Flower Tile";
-const SOUNDS = [["shogi", "On"], ["", "Off"]];
 class Game {
 constructor(id) {
 this.id = id; this.title = "Game"; this.G = null; this.R = null;
@@ -701,7 +700,7 @@ this.board.face(low);
 if (this.versus.lastChild !== this.seats[low]) this.versus.append(this.seats[low]);
 this.board.draw(P, { open, blocking, selected: this.sel && this.sel.x !== undefined ? [this.sel.x, this.sel.y] : null, targets: [...t.keys()].map((k) => k.split(",").map(Number)), help: this.help(t) });
 const e = this.evalNow();
-this.board.ideas(this.tab === "review" && G.ended && e && e.ideas && P.phase !== "opening" ? e.ideas.slice(0, 3) : []);
+this.board.ideas(this.tab === "review" && (G.ended || this.open) && e && e.ideas && P.phase !== "opening" ? e.ideas.slice(0, 3) : []);
 this.board.grabbable(new Set(this.myMove() && store.get("drag") !== "off" ? G.legal.filter((a) => a.type === "arrange").map((a) => a.from.join()) : []));
 this.drawSeats(P); this.drawStatus(P); this.hint(); this.drawTabs();
 }
@@ -755,21 +754,12 @@ if (skip) B.push(h("button", { class: "primary", onclick: () => this.play(skip) 
 B.push(h("button", { onclick: () => { if (confirm(G.log.length || G.contest ? "Resign this game?" : "Call off this game?")) this.say("resign"); } }, G.log.length || G.contest ? "Resign" : "Call off"));
 }
 if (G.seat !== null && G.ended) B.push(h("button", { class: "primary", onclick: () => this.say("rematch") }, "Rematch"));
-if (G.ended && G.log.length) B.push(h("button", { title: "Save this game as a file.", onclick: () => Sgf.save(`${G.players[1].name}-${G.players[0].name}-${new Date(G.created * 1000).toISOString().slice(0, 10)}`, Sgf.game(G)) }, "Save as SGF"));
+if (G.ended && G.log.length) B.push(h("button", { title: "Save this game as a file.", onclick: () => Sgf.save(`${G.players[1].name}-${G.players[0].name}-${new Date(G.created * 1000).toISOString().slice(0, 10)}`, Sgf.game(G)) }, "Save as SGF"), h("button", { onclick: () => Lab.game(this.g) }, "Open in Review"));
 if (!now && !G.ended) B.push(h("button", { onclick: () => this.step(G.log.length) }, "Back to the game"));
 fill(this.acts, B);
 }
 hasReview() { return this.G.ended && this.G.how !== "abort"; }
-settings() {
-const row = (id, name, input, note) => h("div", { class: "setrow" }, h("label", { for: id }, name), note ? h("button", { type: "button", class: "why", "aria-label": note, "data-note": note }, "?") : h("span"), input);
-const pick = (id, kinds, now, set) => { const s = h("select", { id, onchange: () => set(s.value) }, kinds.map(([v, t]) => h("option", { value: v }, t))); s.value = now; return s; };
-const flip = (key, then) => { const b = h("input", { id: `g-${key}`, type: "checkbox", onchange: () => { store.set(key, b.checked ? "on" : "off"); then(b.checked); this.draw(); } }); b.checked = store.get(key) !== "off"; return b; };
-return h("div", { class: "setrows" },
-row("g-sound", "Tile sound", pick("g-sound", SOUNDS, Motion.soundOn() ? Motion.voice() : "", (v) => (v ? Motion.setVoice(v) : Motion.setSound(false)))),
-row("g-loose", "Loose placement", flip("loose", () => {}), "Tiles land slightly off centre, as if put down by hand."),
-row("g-names", "Coordinates", flip("names", (on) => { this.boardBox.classList.toggle("named", on); this.board.names = on; this.board.build(); })),
-row("g-drag", "Drag tiles", flip("drag", () => {}), "Pick a tile up and drop it where it goes. Clicking always works too."));
-}
+settings() { return settingRows(this); }
 drawTabs() {
 const G = this.G, list = [["moves", "Moves"], null].filter(Boolean);
 if (this.hasReview()) list.push(["review", "Review"]);
@@ -1063,7 +1053,7 @@ for (let i = n; i >= 0 && !this.left; i--) if (!R.evals[i]) { R.evals[i] = await
 } catch (e) { if (!this.left) toast(`The review stopped: ${e.message}.`, true); }
 R.running = false; this.studying = false; draw();
 }
-async judge(actions) {
+async judge(actions, visits = 200, net = "champion", stop = () => this.left) {
 const E = this.rules, at = [...actions], forced = [];
 const back = () => E.set(this.g.accents, this.g.actions);
 try {
@@ -1076,7 +1066,7 @@ let out;
 if (now.phase === "over") out = { host: now.winner === -1 ? 0.5 : now.winner === 0 ? 1 : 0, sims: 0 };
 else {
 back();
-const r = await Brain.ask({ net: "champion", visits: 200, seconds: 20, accents: this.g.accents, actions: at, stop: () => this.left });
+const r = await Brain.ask({ net, visits, seconds: 30, accents: this.g.accents, actions: at, stop });
 if (!r) return null;
 const host = (v) => ((now.toMove ? -v : v) + 1) / 2, total = r.moves.reduce((s, m) => s + m.visits, 0);
 E.set(this.g.accents, at);
@@ -1189,11 +1179,7 @@ const mark = () => { for (const c of skins.querySelectorAll(".skin")) { const on
 const show = () => { const svg = el("svg", { viewBox: "0 0 700 700", class: "board thumb", "aria-hidden": "true" }); fill(board, svg); new Board(svg).draw({ tiles: demo.map(([x, y, kind, owner]) => ({ x, y, kind, owner })), harmonies: [], log: [] }); fill(words, h("h2", {}, skinNow().name), h("p", { class: "muted" }, skinNow().about)); mark(); };
 const card = (s) => { const c = h("button", { class: "skin", "data-skin": s.id, title: s.about, onclick: () => { wearSkin(s.id); show(); } }, thumbnail(demo), h("b", {}, s.name)); wear(c, s); return c; };
 const drawSkins = () => { const at = skins.scrollTop; fill(skins, [["Light", false], ["Dark", true]].map(([name, dark]) => [h("h3", {}, name), h("div", { class: "skins" }, SKINS.filter((s) => s.dark === dark).map(card))])); show(); skins.scrollTop = at; };
-const voice = h("select", { id: "f-voice", onchange: () => (voice.value ? Motion.setVoice(voice.value) : Motion.setSound(false)) }, [["shogi", "On"], ["", "Off"]].map(([v, t]) => h("option", { value: v }, t)));
-const aid = h("select", { id: "f-help", onchange: () => store.set("help", aid.value) }, [["", "On"], ["off", "Off"]].map(([v, t]) => h("option", { value: v }, t)));
-aid.value = store.get("help") || "";
-voice.value = Motion.soundOn() ? Motion.voice() : "";
-fill(box, h("p", { class: "muted" }, "Saved in this browser."), h("section", { class: "panel picker" }, h("div", { class: "chosen" }, board, words, h("label", { for: "f-voice", class: "voice" }, "Sound", voice), h("label", { for: "f-help", class: "voice" }, "Board hints", aid)), skins));
+fill(box, h("p", { class: "muted" }, "Saved in this browser."), h("section", { class: "panel picker" }, h("div", { class: "chosen" }, board, words, settingRows()), skins));
 drawSkins();
 const on = skins.querySelector(".on"); if (on) skins.scrollTop += on.getBoundingClientRect().top - skins.getBoundingClientRect().top - 60;
 },
@@ -1227,7 +1213,7 @@ how,
 h("section", {}, h("h2", { class: "group" }, "What to expect"), h("dl", { class: "facts-list" },
 fact("Length", "Most games take about 25 turns, both players together. There's no clock here, so take your time."),
 fact("Who goes first", "Guest. Both players have the same tiles and four Accent Tiles each."),
-fact("Your first games", "Read the rules first, and leave Board hints on. Both bots are strong, so expect to lose a few."),
+fact("Your first games", "Read the rules first, and leave Board hints on in Settings. Both bots are strong, so expect to lose a few."),
 fact("Getting better", "When a game is over, press Review with the AI. Nobles B12 goes through every move and shows what it would have played."),
 fact("Your games", "They're saved in this browser only. Nothing you do here is sent anywhere."))),
 h("div", { class: "row end" }, start(), h("a", { class: "button", href: "/play", "data-link": true }, "Choose a bot")));
@@ -1343,26 +1329,220 @@ const open = Free.open().filter((g) => g.actions.length), done = freeRows();
 $main.append(h("h1", {}, "Play against a bot"),
 open.length ? h("div", { class: "left" }, open.slice(0, 5).map((g) => h("a", { class: "button", href: `/free/${g.id}`, "data-link": true }, `Go on against ${g.bot.name}, ${ago(g.created)}`))) : "",
 h("div", { class: "choose" }, list, h("section", { class: "panel setup" }, h("label", { for: "f-side" }, "You play", side), accentBox, start,
-h("small", { class: "muted" }, "The bot thinks on your own device, for up to 12 seconds a move. Slower devices make it a bit weaker."), h("a", { class: "button", href: "/style", "data-link": true }, "Change the board"))));
+h("small", { class: "muted" }, "The bot thinks on your own device, for up to 12 seconds a move. Slower devices make it a bit weaker."))));
 if (done) $main.append(h("h2", { class: "group" }, "Your finished games"), h("p", { class: "muted" }, "Open one to review it. They're only kept in this browser."), h("div", { class: "scroll" }, done));
 draw();
 return { title: "Play" };
 }
-function stylePage() {
+const Lab = {
+KEY: "skudtest-review",
+save(g) { Lab.now = g; try { localStorage.setItem(Lab.KEY, JSON.stringify(g)); } catch (e) {  } },
+load() { if (Lab.now) return Lab.now; try { const g = JSON.parse(localStorage.getItem(Lab.KEY)); return g && Array.isArray(g.actions) && Array.isArray(g.accents) ? g : null; } catch (e) { return null; } },
+open(g) { Lab.save({ created: Date.now() / 1000, names: ["Host", "Guest"], accents: [[...ACCENTS], [...ACCENTS]], actions: [], main: null, at: g.actions && g.actions.length ? 1 : 0, result: null, ...g }); go("/review/board"); },
+};
+const outcome = (t) => { const m = /^([GH])\+(Ring|Midlines|R)$/.exec(t || ""); return m ? { winner: m[1] === "G" ? 1 : 0, how: { Ring: "ring", Midlines: "last", R: "resign" }[m[2]] } : t === "0" ? { winner: -1, how: "last" } : null; };
+Sgf.read = (text, rules) => {
+if (text.length > 200000) throw new Error("The file is too big.");
+const nodes = [], tags = {};
+for (let i = 0, open = 0; i < text.length;) {
+const c = text[i];
+if (c === ")" && open) break;
+if (c === "(") open++;
+if (c === ";") nodes.push([]);
+const m = /^([A-Z]{1,3})\s*\[/.exec(text.slice(i, i + 12));
+if (!m) { i++; continue; }
+if (!nodes.length) throw new Error("This isn't an SGF file.");
+i += m[0].length;
+let v = "";
+while (i < text.length && text[i] !== "]") { if (text[i] === "\\") i++; v += text[i++] || ""; }
+i++;
+nodes[nodes.length - 1].push([m[1], v.trim()]);
+while (/\s/.test(text[i] || "")) i++;
+while (text[i] === "[") { i++; while (i < text.length && text[i] !== "]") i += text[i] === "\\" ? 2 : 1; i++; }
+}
+if (!nodes.length) throw new Error("This isn't an SGF file.");
+for (const [k, v] of nodes[0]) tags[k] = v;
+if (!/^Skud/.test(tags.RU || "")) throw new Error("This file isn't a Skud Pai Sho game saved here.");
+const kinds = Object.fromEntries(ACCENTS.map((k) => [Sgf.CODES[k], k])), set = (t) => {
+const l = [...(t || "")].map((c) => kinds[c]);
+if (l.length !== 4 || l.some((k) => !k || l.filter((q) => q === k).length > 2)) throw new Error("The Accent Tiles in the file aren't four, or more than two are the same.");
+return l;
+};
+const accents = [set(tags.HT), set(tags.GT)], actions = [];
+rules.set(accents, []);
+const code = (b, a) => Sgf.move(entryOf(b, a)), play = (a) => { rules.x.ai_play(a); actions.push(a); };
+const skip = () => { const b = rules.board(); if (b.phase === "bonus") play(rules.moves().find((m) => m.type === "skip").id); };
+let turn = 0;
+for (const n of nodes) for (const [k, v] of n) {
+if (k !== "G" && k !== "H") continue;
+turn++;
+skip();
+if (rules.board().toMove !== (k === "G" ? 1 : 0)) throw new Error(`Turn ${turn}, ${v}: it's the other player's turn.`);
+for (const part of v.replace(/#$/, "").split("+").filter(Boolean)) {
+const b = rules.board(), a = rules.legal().find((x) => code(b, x) === part && describeAction(x).type !== "skip");
+if (a === undefined) throw new Error(`Turn ${turn}, ${v}: ${part} isn't a legal move there.`);
+play(a);
+}
+}
+return { names: [tags.PH || "Host", tags.PG || "Guest"].map((s) => s.slice(0, 40)), accents, actions, result: outcome(tags.RE) };
+};
+function reviewPage(arg) {
+if (arg === "board" && Lab.load()) return new Study();
+const err = h("p", { class: "error", role: "alert" }), text = h("textarea", { id: "f-sgf", rows: 6, spellcheck: "false", placeholder: "(;FF[4]CA[UTF-8]GM[99]RU[Skud Pai Sho]…" });
+const read = async (s) => { err.textContent = ""; try { Lab.open(Sgf.read(s, await Engine.open("static/ai/"))); } catch (e) { err.textContent = e.message; } };
+const file = h("input", { type: "file", id: "f-file", accept: ".sgf,.txt", onchange: async () => { const f = file.files[0]; file.value = ""; if (f) read(f.size > 200000 ? "x".repeat(200001) : await f.text()); } });
+const sides = [[...ACCENTS], [...ACCENTS]], start = h("button", { class: "primary", onclick: () => Lab.open({ accents: sides.map((l) => [...l]) }) }, "Open the board");
+const side = (o) => h("div", { class: "label" }, `${theme.players[o]}'s Accent Tiles`, accentPicker(sides[o], (a) => { sides[o] = a; start.disabled = sides.some((l) => !l); }));
+const done = Free.all().filter((g) => g.actions.length && g.how !== "abort"), last = Lab.load();
+const drop = h("section", { class: "panel setup flat", ondragover: (e) => e.preventDefault(), ondrop: async (e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f && f.size <= 200000) read(await f.text()); } },
+h("h2", {}, "Open a game"), h("label", { for: "f-file" }, "An SGF file", file), h("label", { for: "f-sgf" }, "Or paste it here", text), h("button", { class: "primary", onclick: () => read(text.value) }, "Open"), err);
+$main.append(h("h1", {}, "Review"), h("p", {}, "Move for both sides and let Nobles look at every position."),
+last ? h("div", { class: "left" }, h("a", { class: "button", href: "/review/board", "data-link": true }, `Go on with ${last.names[1]} against ${last.names[0]}`)) : "",
+h("div", { class: "openers" }, drop, h("section", { class: "panel setup flat" }, h("h2", {}, "Empty board"), side(1), side(0), start)));
+if (done.length) $main.append(h("h2", { class: "group" }, "Your games"), h("div", { class: "left" }, done.slice(0, 12).map((g) => h("button", { onclick: () => Lab.game(g) }, `${g.bot.name}, ${ago(g.created)}, ${g.ended ? resultText(g.winner, g.how) : "not finished"}`))));
+$main.append(...sgfHelp());
+return { title: "Review" };
+}
+Lab.game = (g) => Lab.open({ names: Free.players(g).map((p) => p.name), accents: g.accents.slice(0, 2), actions: [...g.actions], created: g.created, result: g.ended ? { winner: g.winner, how: g.how } : null });
+function sgfHelp() {
+const c = (t) => h("code", {}, t), table = (head, rows) => h("div", { class: "scroll" }, h("table", { class: "list sgf" }, h("tr", {}, head.map((t) => h("th", {}, t))), rows.map((r) => h("tr", {}, r.map((x) => h("td", {}, x))))));
+const N = theme.names, code = (k) => h("span", { class: "tilecode" }, pieceIcon(k, 0, 26), c(Sgf.CODES[k]), N[k]);
+return [h("h2", { class: "group", id: "sgf" }, "SGF"),
+h("p", {}, "SGF is the text format Go players use for their games. Save as SGF under a finished game or on the review board gives you such a file. SGF has no moves for Skud Pai Sho, so the turns are written the way you see here, and Go programs can't show them."),
+h("pre", { class: "sgf" }, "(;FF[4]CA[UTF-8]GM[99]RU[Skud Pai Sho]GT[RWKB]HT[RRKB]PG[You]PH[Nobles B12]RE[G+Ring]\n;G[W3]\n;G[R5@Q9]\n;H[I17-K17]\n;G[Q9-L9]\n…\n;G[I1-J3+W3@A9]\n…\n;G[J3-J6#])"),
+h("h3", {}, "Intersections"), h("p", {}, "A letter from A to Q and a number from 1 to 17, as along the edges of the board. Guest's first flower starts at ", c("I1"), ", Host's at ", c("I17"), ". The centre is ", c("I9"), "."),
+h("h3", {}, "Tiles"), h("div", { class: "codes" }, KINDS.map(code)),
+h("h3", {}, "Turns"), h("p", {}, "Every turn starts with a semicolon and the player: ", c("G"), " for Guest, ", c("H"), " for Host."),
+table(["Written", "Meaning"], [
+[c(";G[W3]"), "The first turn: the flower both players start with, here Jasmine."],
+[c("R5@Q9"), "Plant a Rhododendron in the Gate at Q9."],
+[c("I17-K17"), "Move the flower at I17 to K17."],
+[c("I17xK17"), "Move it there and capture what stands on K17."],
+[c("+"), "The Harmony Bonus, in the same turn. A bonus that wasn't used is left out."],
+[c("+W3@A9"), "As the bonus, plant a Jasmine at A9."],
+[c("+K@C5"), "As the bonus, place a Knotweed at C5. Rock and Wheel are written the same way."],
+[c("+B@C5-C6"), "The Boat goes to C5 and carries the flower there to C6."],
+[c("+B@C5"), "The Boat removes the Accent Tile at C5."],
+[c("#"), "This turn closed the Harmony Ring."]]),
+h("h3", {}, "The first line"), table(["Written", "Meaning"], [
+[[c("FF"), " ", c("CA"), " ", c("GM")], "The version of SGF, the character set, and 99 for a game that isn't on SGF's own list."],
+[c("RU"), "The rules."], [[c("GT"), " ", c("HT")], "The four Accent Tiles of Guest and Host: R, W, K and B."],
+[[c("PG"), " ", c("PH")], "The players, Guest and Host."], [c("DT"), "The date."],
+[c("RE"), h("span", {}, "The result: winner and how, such as ", c("G+Ring"), ", ", c("H+Midlines"), " or ", c("G+R"), " for a resignation. ", c("0"), " is a draw, ", c("?"), " an unfinished game.")]])];
+}
+class Study extends Game {
+constructor() {
+super("review");
+this.g = Lab.load(); this.open = true; this.left = false; this.title = "Review"; this.tab = "review"; this.turn = 0; this.seen = new Map();
+this.net = store.get("lab") ?? "n1";
+this.R = { evals: [], grades: [], running: false };
+Engine.open("static/ai/").then((e) => { if (this.left) return; this.rules = e; try { this.lay(Math.min(this.g.at || 0, this.g.actions.length)); } catch (x) { Lab.now = null; localStorage.removeItem(Lab.KEY); toast("That game could not be opened.", true); go("/review"); } },
+(e) => fill($main, h("p", { class: "empty" }, `The board could not be loaded: ${e.message}.`)));
+}
+receive() {}
+leave() { this.left = true; this.turn++; Brain.hush(); super.leave(); }
+at() { return this.view === null ? this.g.actions.length : this.view; }
+lay(n) {
+const { g, rules } = this;
+this.letGo(); this.sel = null; this.turn++; Brain.hush();
+rules.set(g.accents, []);
+this.positions = [rules.board()]; const log = [];
+let legal = n === 0 ? rules.moves() : [];
+g.actions.forEach((a, i) => { log.push(entryOf(this.positions[i], a)); if (!rules.x.ai_play(a)) throw new Error("not legal"); this.positions.push(rules.board()); if (i + 1 === n) legal = rules.moves(); });
+this.view = n === g.actions.length ? null : n;
+const now = this.positions[n];
+if (now.phase === "over") legal = [];
+g.at = n; Lab.save(g);
+this.G = { ...now, id: "review", log, legal, time: { kind: "none" }, clock: null, ended: null, how: null, result: null, hints: store.get("help") !== "off", accents: g.accents, handicap: null, seat: null, version: this.turn, created: g.created, players: g.names.map((name) => ({ name, anon: true, online: true })), local: true, watching: 0, contest: null };
+this.mark(); this.draw(); this.think();
+}
+step(i) { this.lay(Math.max(0, Math.min(this.g.actions.length, i))); }
+pos() { return { ...this.positions[this.at()], log: this.G.log.slice(0, this.at()), legal: this.G.legal }; }
+myMove() { return this.G.legal.length > 0; }
+hasReview() { return true; }
+key(n) { return this.g.actions.slice(0, n).join(); }
+mark() { this.R.evals = this.positions.map((_, i) => this.seen.get(this.key(i)) || null); this.R.grades = this.grades(this.R.evals); }
+play(a) {
+const { g } = this, n = this.at();
+if (g.actions[n] === a.id) return this.lay(n + 1);
+if (n < g.actions.length && !g.main) g.main = { actions: [...g.actions], at: n };
+g.actions = [...g.actions.slice(0, n), a.id];
+this.lay(n + 1);
+}
+back() { const { g } = this, m = g.main; g.main = null; g.actions = m.actions; this.lay(m.at); }
+say(what) { if (what === "review") this.whole(); }
+async think() {
+const turn = this.turn, n = this.at(), stop = () => this.left || turn !== this.turn;
+if (!this.net || this.R.running) return;
+try {
+for (const visits of [100, 400, 1600]) if (!await this.look(n, visits, stop)) return;
+} catch (e) { if (!stop()) toast(`Nobles could not look at this: ${e.message}.`, true); }
+}
+async look(n, visits, stop) {
+const key = this.key(n), was = this.seen.get(key);
+if (was && (!was.sims || was.sims >= visits)) return !stop();
+const e = await this.judge(this.g.actions.slice(0, n), visits, this.net || "n1", stop);
+if (stop() || !e) return false;
+if (!was || e.sims >= was.sims) this.seen.set(key, e);
+this.mark(); this.draw();
+return true;
+}
+async whole() {
+if (this.R.running) return;
+const line = this.key(this.g.actions.length), stop = () => this.left || line !== this.key(this.g.actions.length);
+this.turn++; Brain.hush(); this.R.running = true; this.draw();
+try { for (let i = this.g.actions.length; i >= 0 && !stop(); i--) await this.look(i, 200, stop); } catch (e) { if (!stop()) toast(`The review stopped: ${e.message}.`, true); }
+this.R.running = false;
+if (!this.left) { this.draw(); this.think(); }
+}
+drawStatus() {
+const { g, G } = this, P = this.pos(), n = this.at(), r = g.result, over = P.phase === "over", m = (P.endReason || "").match(/(\d+)-(\d+)$/);
+const head = over ? (P.winner === -1 ? "Draw" : [stone(P.winner), `${theme.players[P.winner]} wins${m ? "" : ` by ${W("circle")}`}`]) : [stone(P.toMove), `${theme.players[P.toMove]} to move`];
+const sub = over ? (m ? `Harmonies across the midlines: ${m[1]} to ${m[2]}.` : "") : P.phase === "opening" && !g.actions.length ? `Choose the ${RANKED()} both start with.` : P.phase === "bonus" ? this.bonusText(P).replace("You may", "They may") : `Move ${n} of ${g.actions.length}${g.main ? ", side line" : ""}${n === g.actions.length && !g.main && r && r.how ? `. ${resultText(r.winner, r.how)}` : ""}.`;
+fill(this.status, h("h1", {}, head), h("p", { class: "muted" }, sub || "\u00a0"));
+const opening = P.phase === "opening" && G.legal.length > 0, skip = G.legal.find((a) => a.type === "skip");
+this.pick.hidden = !opening;
+fill(this.pick, opening ? G.legal.map((a) => h("button", { onclick: () => this.play(a) }, pieceIcon(a.kind, 1, 32), theme.names[a.kind])) : null);
+const who = h("select", { id: "f-lab", "aria-label": "Who looks at the position", onchange: () => { this.net = who.value; store.set("lab", who.value); this.seen.clear(); this.turn++; Brain.hush(); this.mark(); this.draw(); this.think(); } }, App.bots.slice().reverse().map((b) => h("option", { value: b.play.net }, b.name)), h("option", { value: "" }, "Off"));
+who.value = this.net; who.disabled = this.R.running;
+fill(this.acts, skip ? h("button", { class: "primary", onclick: () => this.play(skip) }, "End turn") : null, g.main ? h("button", { onclick: () => this.back() }, "Back to the game") : null,
+h("label", { class: "who", for: "f-lab" }, "Analysis", who), g.actions.length ? h("button", { onclick: () => Sgf.save(`${g.names[1]}-${g.names[0]}`, Sgf.game({ ...G, ...this.outcome() })) }, "Save as SGF") : null, h("a", { class: "button", href: "/review", "data-link": true }, "Close"));
+}
+outcome() {
+const e = this.positions[this.positions.length - 1], r = this.g.main ? null : this.g.result;
+if (e.phase === "over") return { ended: 1, result: e.winner, how: e.endReason === "Harmony Ring" ? "ring" : "last" };
+return r && r.how ? { ended: 1, result: r.winner, how: r.how } : {};
+}
+}
+Study.prototype.judge = FreeGame.prototype.judge;
+Study.prototype.grades = FreeGame.prototype.grades;
+function settingRows(game) {
+const row = (id, name, input, note) => h("div", { class: "setrow" }, h("label", { for: id }, name), note ? h("button", { type: "button", class: "why", "aria-label": note, "data-note": note }, "?") : h("span"), input);
+const flip = (key, then = () => {}) => { const b = h("input", { id: `g-${key}`, type: "checkbox", onchange: () => { store.set(key, b.checked ? "on" : "off"); then(b.checked); if (game) game.draw(); } }); b.checked = store.get(key) !== "off"; return b; };
+const sound = h("input", { id: "g-sound", type: "checkbox", onchange: () => (sound.checked ? Motion.setVoice("shogi") : Motion.setSound(false)) }); sound.checked = Motion.soundOn();
+const skin = game && h("select", { id: "g-skin", onchange: () => { wearSkin(skin.value); game.redraw(); } }, SKINS.map((s) => h("option", { value: s.id }, s.name)));
+if (skin) skin.value = skinNow().id;
+return h("div", { class: "setrows" }, skin ? row("g-skin", "Board", skin) : null, row("g-sound", "Tile sound", sound),
+row("g-help", "Board hints", flip("help", (on) => { if (game) game.G.hints = on; }), "Marks partners and enemies of the tile you pick up, and says why a move isn't possible."),
+row("g-loose", "Loose placement", flip("loose"), "Tiles land slightly off centre, as if put down by hand."),
+row("g-names", "Coordinates", flip("names", (on) => { if (game) { game.boardBox.classList.toggle("named", on); game.board.names = on; game.board.build(); } })),
+row("g-drag", "Drag tiles", flip("drag"), "Pick a tile up and drop it where it goes. Clicking always works too."));
+}
+function settingsPage() {
 const box = h("div", { class: "tabbody" });
-$main.append(h("h1", {}, "Board"), h("p", {}, h("a", { href: "/play", "data-link": true }, "Back to Play")), box); Style.style(box);
-return { title: "Style" };
+$main.append(h("h1", {}, "Settings"), box); Style.style(box);
+return { title: "Settings" };
 }
 function header() { document.title = App.page && App.page.title ? `${App.page.title} · Skud Pai Sho` : "Skud Pai Sho"; }
 function go(path) { if (location.hash === `#${path}`) route(); else location.hash = path; }
 function route() {
 const [, page = "", arg = ""] = location.hash.slice(1).split("/");
 if (App.page && App.page.leave) App.page.leave();
-const make = { play: playPage, rules: () => Pages.rules(), style: stylePage, free: () => new FreeGame(arg) }[page] || (() => new About()), at = page in { play: 1, rules: 1, style: 1, free: 1 } ? page : "about";
-$main.className = { free: "game", style: "settings" }[at] || at;
+const make = { play: playPage, rules: () => Pages.rules(), settings: settingsPage, review: () => reviewPage(arg), free: () => new FreeGame(arg) }[page] || (() => new About()), at = page in { play: 1, rules: 1, settings: 1, review: 1, free: 1 } ? page : "about";
+$main.className = (at === "free" || (at === "review" && arg === "board" && Lab.load()) ? "game" : at);
 $main.replaceChildren();
 App.page = make();
-document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("on", a.dataset.nav === (at === "free" || at === "style" ? "play" : at)));
+document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("on", a.dataset.nav === (at === "free" ? "play" : at)));
 header();
 window.scrollTo(0, 0);
 }

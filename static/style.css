@@ -460,3 +460,16 @@ legend .why::after { bottom: auto; top: calc(100% + 7px); left: 0; width: 280px;
 @media (max-width: 620px) {
 .courts { grid-template-columns: 1fr; }
 }
+.openers { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; }
+.setup.flat { position: static; }
+.setup textarea { width: 100%; box-sizing: border-box; font: 13px/1.4 "Source Code Pro", monospace; resize: vertical; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: inherit; }
+.setup input[type=file] { font: inherit; font-weight: 400; max-width: 100%; }
+.setup h2 { margin: 0; }
+code, pre.sgf { font-family: "Source Code Pro", monospace; font-size: 0.93em; }
+pre.sgf { padding: 12px 14px; overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.sgf td:first-child { white-space: nowrap; }
+.codes { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px 14px; }
+.tilecode { display: flex; align-items: center; gap: 8px; }
+.tilecode code { min-width: 1.6em; }
+.who { display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 760px) { .openers { grid-template-columns: 1fr; } }
