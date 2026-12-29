@@ -857,9 +857,9 @@ const AI_ERRORS = { "-1": "too short", "-2": "not a network", "-3": "made for an
 class Engine {
 static async open(base, fast) {
 const get = async (f) => { const r = await fetch(base + f); if (!r.ok) throw new Error(`could not load ${f}`); return r.arrayBuffer(); };
-let code = fast === false ? null : await get("ai-relaxed.wasm?416ea92b");
+let code = fast === false ? null : await get("ai-relaxed.wasm?259c53ec");
 const relaxed = !!code && WebAssembly.validate(code);
-if (!relaxed) { if (fast) throw new Error("this browser cannot run the fast build"); code = await get("ai.wasm?aa801838"); }
+if (!relaxed) { if (fast) throw new Error("this browser cannot run the fast build"); code = await get("ai.wasm?7b27fa49"); }
 const { exp, log, pow, cos, tanh } = Math;
 const { instance } = await WebAssembly.instantiate(code, { env: { exp, log, pow, cos, tanh } });
 const e = new Engine();
@@ -995,7 +995,7 @@ async _ask({ net, stop, told, ...q }) {
 Brain.told = told || null;
 if (stop && stop()) return null;
 if (!Brain.worker) {
-Brain.worker = new Worker("static/worker.js?b0480386"); Brain.net = null;
+Brain.worker = new Worker("static/worker.js?2766d020"); Brain.net = null;
 Brain.worker.onmessage = ({ data }) => { if (data.is === "thinking") return void (Brain.told && Brain.told(data.visits)); if (Brain.waiting && ["ready", "done", "error"].includes(data.is)) { const w = Brain.waiting; Brain.waiting = null; if (data.is === "error") w[1](new Error(data.text)); else w[0](data); } };
 Brain.worker.onerror = () => { if (Brain.waiting) { Brain.waiting[1](new Error("the AI could not be loaded")); Brain.waiting = null; } Brain.worker = null; };
 }
@@ -1017,8 +1017,8 @@ if (Brain.warmed.has(net)) return;
 Brain.warmed.add(net);
 try {
 const get = async (f) => { const r = await fetch("static/ai/" + f, { priority: "low" }); if (!r.ok) throw new Error(f); return r; };
-const code = await (await get("ai-relaxed.wasm?416ea92b")).arrayBuffer();
-if (!WebAssembly.validate(code)) await (await get("ai.wasm?aa801838")).arrayBuffer();
+const code = await (await get("ai-relaxed.wasm?259c53ec")).arrayBuffer();
+if (!WebAssembly.validate(code)) await (await get("ai.wasm?7b27fa49")).arrayBuffer();
 const nets = await (await get("nets/nets.json?9884e85d")).json();
 if (nets[net]) await (await get("nets/" + nets[net].file)).arrayBuffer();
 } catch (e) { Brain.warmed.delete(net); }
