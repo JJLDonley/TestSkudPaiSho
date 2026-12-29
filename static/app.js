@@ -1002,7 +1002,7 @@ Brain.worker.onerror = () => { if (Brain.waiting) { Brain.waiting[1](new Error("
 const say = (m) => new Promise((ok, no) => { Brain.waiting = [ok, no]; Brain.worker.postMessage(m); });
 if (Brain.net !== net) {
 Brain.net = null;
-const nets = await (await fetch("static/ai/nets/nets.json?765856af")).json();
+const nets = await (await fetch("static/ai/nets/nets.json?9884e85d")).json();
 if (!nets[net]) throw new Error("the network of this bot is missing");
 await say({ do: "load", net: nets[net].file }); Brain.net = net;
 }
@@ -1019,7 +1019,7 @@ try {
 const get = async (f) => { const r = await fetch("static/ai/" + f, { priority: "low" }); if (!r.ok) throw new Error(f); return r; };
 const code = await (await get("ai-relaxed.wasm?416ea92b")).arrayBuffer();
 if (!WebAssembly.validate(code)) await (await get("ai.wasm?aa801838")).arrayBuffer();
-const nets = await (await get("nets/nets.json?765856af")).json();
+const nets = await (await get("nets/nets.json?9884e85d")).json();
 if (nets[net]) await (await get("nets/" + nets[net].file)).arrayBuffer();
 } catch (e) { Brain.warmed.delete(net); }
 },
@@ -1311,7 +1311,7 @@ document.getElementById("toasts").append(t);
 setTimeout(() => t.remove(), 5000);
 }
 async function http(path) {
-const r = await fetch({ "examples": "data/examples.json?5374e045", "site": "data/site.json?01ecdb97" }[path]);
+const r = await fetch({ "examples": "data/examples.json?5374e045", "site": "data/site.json?883450bc" }[path]);
 if (!r.ok) throw new Error("This part of the page could not be loaded");
 return r.json();
 }
