@@ -722,7 +722,7 @@ draw() {
 const G = this.G, P = this.pos(), t = this.targets(this.sel);
 const open = this.myMove() && !this.sel && !this.looking ? [...new Set(G.legal.filter((a) => a.type === "plant" && CIRCLE.includes(a.kind)).map((a) => a.at.join()))].map((k) => k.split(",").map(Number)) : [];
 const blocking = this.gateBlocks() ? G.tiles.filter((q) => q.waiting && q.owner === G.toMove).map((q) => [q.x, q.y]) : [];
-const mine = G.seat ?? (App.me ? G.players.findIndex((p) => p.name === App.me.name) : -1), low = mine === 0 ? 0 : 1;
+const mine = G.seat ?? G.face ?? (App.me ? G.players.findIndex((p) => p.name === App.me.name) : -1), low = mine === 0 ? 0 : 1;
 this.board.face(low);
 if (this.versus.lastChild !== this.seats[low]) this.versus.append(this.seats[low]);
 this.board.draw(P, { open, blocking, selected: this.sel && this.sel.x !== undefined ? [this.sel.x, this.sel.y] : null, targets: [...t.keys()].map((k) => k.split(",").map(Number)), help: this.help(t) });
@@ -1541,7 +1541,7 @@ if (this.job && (this.job.line !== this.key(g.actions.length) || (!this.job.all 
 const now = this.positions[n];
 if (now.phase === "over") legal = [];
 g.at = n; Lab.save(g);
-this.G = { ...now, id: "review", log, legal, time: { kind: "none" }, clock: null, ended: null, how: null, result: null, hints: store.get("help") !== "off", accents: g.accents, handicap: null, seat: null, version: this.turn, created: g.created, court: g.accents[2] ? (g.accents[0].length + g.accents[1].length ? "high" : "lower") : "royal", players: g.names.map((name) => ({ name, anon: true, online: true })), local: true, watching: 0, contest: null };
+this.G = { ...now, id: "review", log, legal, time: { kind: "none" }, clock: null, ended: null, how: null, result: null, hints: store.get("help") !== "off", accents: g.accents, handicap: null, seat: null, face: g.again ? g.again.seat : null, version: this.turn, created: g.created, court: g.accents[2] ? (g.accents[0].length + g.accents[1].length ? "high" : "lower") : "royal", players: g.names.map((name) => ({ name, anon: true, online: true })), local: true, watching: 0, contest: null };
 this.mark(); this.draw(); this.think();
 }
 step(i) { this.lay(Math.max(0, Math.min(this.g.actions.length, i))); }
