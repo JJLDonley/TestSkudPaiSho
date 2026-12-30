@@ -354,6 +354,7 @@ main.game, main.game.live { display: flex; flex-direction: column; height: auto;
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
 }
 .moves li.side { padding-left: 22px; }
+.moves li.fork { padding-left: 26px; color: var(--muted); font-size: 13px; }
 main.settings .rooms { padding: 0; margin-bottom: 14px; overflow-x: auto; }
 .tabbody:focus { outline: none; }
 .tabbody .panel p { max-width: 62ch; }

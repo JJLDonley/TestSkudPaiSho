@@ -1445,34 +1445,48 @@ effortRows("bot"), start, deviceNote())));
 draw();
 return { title: "Play" };
 }
+const Tree = {
+grow(t, actions) { let n = t; for (const a of actions) { let c = n.k.find((x) => x.a === a); if (!c) n.k.push(c = { a, k: [] }); n = c; } return n; },
+first(n) { const out = []; while (n.k.length) { n = n.k[0]; out.push(n.a); } return out; },
+same: (a, b) => a.length === b.length && a.every((x, i) => x === b[i]),
+ok: (n, deep = 0) => !!n && Array.isArray(n.k) && deep < 2000 && n.k.every((c) => Number.isInteger(c.a) && Tree.ok(c, deep + 1)),
+lines(n, before = [], out = []) { if (!n.k.length) out.push(before); for (const c of n.k) Tree.lines(c, [...before, c.a], out); return out; },
+of(g) {
+if (!Tree.ok(g.tree)) { g.tree = { k: [] }; Tree.grow(g.tree, g.main ? g.main.actions : g.actions); if (g.main) Tree.grow(g.tree, g.actions); }
+delete g.main;
+return g;
+},
+};
 const Lab = {
 KEY: "skudtest-review",
 save(g) { Lab.now = g; try { localStorage.setItem(Lab.KEY, JSON.stringify(g)); } catch (e) {  } },
-load() { if (Lab.now) return Lab.now; try { const g = JSON.parse(localStorage.getItem(Lab.KEY)); return g && Array.isArray(g.actions) && Array.isArray(g.accents) ? g : null; } catch (e) { return null; } },
-open(g) { Lab.save({ created: Date.now() / 1000, names: ["Host", "Guest"], accents: [[...ACCENTS], [...ACCENTS]], actions: [], main: null, at: g.actions && g.actions.length ? 1 : 0, result: null, ...g }); go("/review/board"); },
+load() { if (Lab.now) return Lab.now; try { const g = JSON.parse(localStorage.getItem(Lab.KEY)); return g && Array.isArray(g.actions) && Array.isArray(g.accents) ? Tree.of(g) : null; } catch (e) { return null; } },
+open(g) { Lab.save(Tree.of({ created: Date.now() / 1000, names: ["Host", "Guest"], accents: [[...ACCENTS], [...ACCENTS]], actions: [], at: g.actions && g.actions.length ? 1 : 0, result: null, ...g })); go("/review/board"); },
 };
 const outcome = (t) => { const m = /^([GH])\+(\w+)$/.exec(t || ""); return m && OWN.ends[m[2]] ? { winner: m[1] === "G" ? 1 : 0, how: OWN.ends[m[2]] } : t === "0" ? { winner: -1, how: "last" } : null; };
 Sgf.read = (text, rules) => {
 if (text.length > 200000) throw new Error("The file is too big.");
-const nodes = [], tags = {};
-for (let i = 0, open = 0; i < text.length;) {
+const top = { p: [], k: [] }, forks = [], tags = {};
+let at = top;
+for (let i = 0; i < text.length;) {
 const c = text[i];
-if (c === ")" && open) break;
-if (c === "(") open++;
-if (c === ";") nodes.push([]);
+if (c === "(") forks.push(at);
+if (c === ")" && forks.length) { at = forks.pop(); if (!forks.length) break; }
+if (c === ";") { const n = { p: [], k: [] }; at.k.push(n); at = n; }
 const m = /^([A-Z]{1,3})\s*\[/.exec(text.slice(i, i + 12));
 if (!m) { i++; continue; }
-if (!nodes.length) throw new Error("This isn't an SGF file.");
+if (at === top) throw new Error("This isn't an SGF file.");
 i += m[0].length;
 let v = "";
 while (i < text.length && text[i] !== "]") { if (text[i] === "\\") i++; v += text[i++] || ""; }
 i++;
-nodes[nodes.length - 1].push([m[1], v.trim()]);
+at.p.push([m[1], v.trim()]);
 while (/\s/.test(text[i] || "")) i++;
 while (text[i] === "[") { i++; while (i < text.length && text[i] !== "]") i += text[i] === "\\" ? 2 : 1; i++; }
 }
+const nodes = top.k.length ? [top.k[0]] : [];
 if (!nodes.length) throw new Error("This isn't an SGF file.");
-for (const [k, v] of nodes[0]) tags[k] = v;
+for (const [k, v] of nodes[0].p) tags[k] = v;
 if (!OWN.rules.test(tags.RU || "")) throw new Error(OWN.wrong);
 const kinds = Object.fromEntries(ACCENTS.map((k) => [Sgf.CODES[k], k])), set = (t) => {
 if (t === undefined && !OWN.exact) return [...ACCENTS];
@@ -1480,23 +1494,50 @@ const l = [...(t || "")].map((c) => kinds[c]);
 if (l.length > 4 || (OWN.exact && l.length !== 4) || l.some((k) => !k || l.filter((q) => q === k).length > 2)) throw new Error(OWN.badSet);
 return l;
 };
-const accents = [set(tags[OWN.sets[0]]), set(tags[OWN.sets[1]]), ...(/^(Lower|High)$/.test(tags.CT || "") ? ["plain"] : [])], actions = [];
+const accents = [set(tags[OWN.sets[0]]), set(tags[OWN.sets[1]]), ...(/^(Lower|High)$/.test(tags.CT || "") ? ["plain"] : [])];
+const code = (b, a) => Sgf.move(entryOf(b, a)).replace("x", "-");
+const line = (turns, side) => {
+const actions = [], play = (a) => { rules.x.ai_play(a); actions.push(a); }, where = side ? "In a side line, turn" : "Turn";
 rules.set(accents, []);
-const code = (b, a) => Sgf.move(entryOf(b, a)).replace("x", "-"), play = (a) => { rules.x.ai_play(a); actions.push(a); };
-const skip = () => { const b = rules.board(); if (b.phase === "bonus") play(rules.moves().find((m) => m.type === "skip").id); };
 let turn = 0;
-for (const n of nodes) for (const [k, v] of n) {
+for (const n of turns) for (const [k, v] of n.p) {
 if (k !== "G" && k !== "H") continue;
 turn++;
-skip();
-if (rules.board().toMove !== (k === "G" ? 1 : 0)) throw new Error(`Turn ${turn}, ${v}: it's the other player's turn.`);
+const b = rules.board(); if (b.phase === "bonus") play(rules.moves().find((m) => m.type === "skip").id);
+if (rules.board().toMove !== (k === "G" ? 1 : 0)) throw new Error(`${where} ${turn}, ${v}: it's the other player's turn.`);
 for (const part of v.replace(/#$/, "").split("+").filter(Boolean)) {
 const b = rules.board(), a = rules.legal().find((x) => code(b, x) === part.replace("x", "-") && describeAction(x).type !== "skip");
-if (a === undefined) throw new Error(`Turn ${turn}, ${v}: ${part} isn't a legal move there.`);
+if (a === undefined) throw new Error(`${where} ${turn}, ${v}: ${part} isn't a legal move there.`);
 play(a);
 }
 }
-return { names: [tags.PH || "Host", tags.PG || "Guest"].map((s) => s.slice(0, 40)), accents, actions, result: outcome(tags.RE) };
+return actions;
+};
+const ends = [], walk = (n, before) => { const l = [...before, n]; if (!n.k.length) ends.push(l); for (const c of n.k) walk(c, l); };
+walk(nodes[0], []);
+if (ends.length > 200) throw new Error("The file has too many side lines.");
+const tree = { k: [] }, lines = ends.map((l, i) => line(l, i > 0));
+for (const l of lines) Tree.grow(tree, l);
+return { names: [tags.PH || "Host", tags.PG || "Guest"].map((s) => s.slice(0, 40)), accents, actions: Tree.first(tree), tree, result: outcome(tags.RE) };
+};
+Sgf.tree = (G, g, rules, result) => {
+const top = { k: [] };
+for (const actions of Tree.lines(g.tree)) {
+rules.set(g.accents, []);
+const log = [];
+for (const a of actions) { log.push(entryOf(rules.board(), a)); rules.x.ai_play(a); }
+const end = rules.board(), turns = [];
+log.forEach((e, i) => {
+const was = log[i - 1], bonus = was && was.player === e.player && was.desc.type !== "opening";
+if (!bonus) turns.push(["HG"[e.player], Sgf.move(e)]);
+else if (e.desc.type !== "skip" || i === log.length - 1) turns[turns.length - 1][1] += `+${Sgf.move(e)}`;
+});
+if (end.phase === "over" && end.endReason === "Harmony Ring" && turns.length) turns[turns.length - 1][1] += "#";
+let n = top;
+for (const [side, t] of turns) { const text = `${side}[${t}]`; let c = n.k.find((x) => x.t === text); if (!c) n.k.push(c = { t: text, k: [] }); n = c; }
+}
+const print = (n) => (n.k.length === 1 ? `\n;${n.k[0].t}${print(n.k[0])}` : n.k.map((c) => `\n(;${c.t}${print(c)})`).join(""));
+return Sgf.game({ ...G, log: [], ...result }).replace(/\)\n$/, "") + print(top) + ")\n";
 };
 function reviewPage(arg) {
 if (arg === "board" && Lab.load()) { store.set("reviewing", "on"); return new Study(); }
@@ -1515,7 +1556,7 @@ h("div", { class: "openers" }, drop, h("section", { class: "panel setup flat" },
 $main.append(...sgfHelp());
 return { title: "Review" };
 }
-Lab.of = (g, at) => ({ names: Free.players(g).map((p) => p.name), accents: [...g.accents], actions: [...g.actions], main: null, at, created: g.created, notes: g.notes, from: g.id, again: { bot: g.bot, seat: g.seat, court: g.flowers }, result: { winner: g.winner, how: g.how } });
+Lab.of = (g, at) => Tree.of({ names: Free.players(g).map((p) => p.name), accents: [...g.accents], actions: [...g.actions], ...(Tree.ok(g.lines) && Tree.same(Tree.first(g.lines), g.actions) ? { tree: g.lines } : {}), at, created: g.created, notes: g.notes, from: g.id, again: { bot: g.bot, seat: g.seat, court: g.flowers }, result: { winner: g.winner, how: g.how } });
 class Study extends Game {
 constructor() {
 super("review");
@@ -1531,7 +1572,7 @@ leave() { Lab.kept = { g: this.g, net: this.net, seen: this.seen, job: this.job 
 at() { return this.view === null ? this.g.actions.length : this.view; }
 lay(n) {
 const { g, rules } = this;
-this.letGo(); this.sel = null; this.turn++; Brain.hush();
+this.letGo(); this.sel = null; this.sure = false; this.turn++; Brain.hush();
 rules.set(g.accents, []);
 this.positions = [rules.board()]; const log = [];
 let legal = n === 0 ? rules.moves() : [];
@@ -1550,14 +1591,38 @@ myMove() { return this.G.legal.length > 0; }
 hasReview() { return true; }
 key(n) { return this.g.actions.slice(0, n).join(); }
 mark() { this.seed(); this.R.evals = this.positions.map((_, i) => this.seen.get(this.key(i)) || null); this.R.grades = this.grades(this.R.evals); }
+fork() { const game = Tree.first(this.g.tree), l = this.g.actions; let i = 0; while (i < l.length && l[i] === game[i]) i++; return i; }
+side() { return this.fork() < this.g.actions.length; }
 play(a) {
-const { g } = this, n = this.at();
+const { g } = this, n = this.at(), here = [...g.actions.slice(0, n), a.id];
 if (g.actions[n] === a.id) return this.lay(n + 1);
-if (n < g.actions.length && !g.main) g.main = { actions: [...g.actions], at: n };
-g.actions = [...g.actions.slice(0, n), a.id];
-this.lay(n + 1);
+g.actions = [...here, ...Tree.first(Tree.grow(g.tree, here))];
+this.kept(); this.lay(n + 1);
 }
-back() { const { g } = this, m = g.main; g.main = null; g.actions = m.actions; this.lay(m.at); }
+jump(n, a) { const { g } = this, here = [...g.actions.slice(0, n), a]; g.actions = [...here, ...Tree.first(Tree.grow(g.tree, here))]; this.lay(n + 1); }
+back() { const { g } = this, n = this.fork(); g.actions = Tree.first(g.tree); this.lay(n); }
+drop() {
+const { g } = this, n = this.fork();
+if (!this.sure) { this.sure = true; return this.draw(); }
+const from = Tree.grow(g.tree, g.actions.slice(0, n));
+from.k = from.k.filter((c) => c.a !== g.actions[n]);
+g.actions = Tree.first(g.tree);
+this.kept(); this.lay(n);
+}
+kept() { if (this.g.from) Free.note(this.g); }
+drawMoves(box) {
+super.drawMoves(box);
+const { g } = this, rows = [...box.children], f = this.fork(), others = [];
+rows.forEach((li, k) => li.classList.toggle("side", k >= f));
+let node = g.tree;
+g.actions.forEach((a, k) => { for (const c of node.k) if (c.a !== a) others.push({ at: k, c, game: k === f && c === node.k[0] }); node = node.k.find((c) => c.a === a); });
+for (const x of others.reverse()) {
+const e = entryOf(this.positions[x.at], x.c.a), more = Tree.first(x.c).length;
+rows[x.at].after(h("li", { class: "fork", title: "Go there", onclick: () => this.jump(x.at, x.c.a) }, h("span", { class: "no" }, x.at + 1), stone(e.player), h("span", {}, x.game ? "The game: " : "Or: ", describeMove(e), h("small", {}, more ? ` and ${more} more` : ""))));
+}
+const row = rows[this.at() - 1], view = this.body;
+if (row) view.scrollTop = row.offsetTop - view.offsetTop - view.clientHeight / 2;
+}
 say() {}
 async think() {
 const turn = this.turn, n = this.at(), stop = () => this.left || turn !== this.turn, most = this.most.visits, quick = Math.min(200, most), all = this.g.actions.map((_, i) => i).concat(this.g.actions.length).reverse(), job = this.job;
@@ -1584,15 +1649,15 @@ const e = await this.judge(this.g.actions.slice(0, n), visits, this.net, stop, s
 if (stop() || !e) return false;
 if (e.sims && e.sims < visits) e.short = seconds;
 if (!was || e.sims >= was.sims) this.seen.set(key, e); else was.short = e.short;
-if (n <= (this.g.main ? this.g.main.at : this.g.actions.length)) { Notes.keep(this.g, this.net, n, Notes.pack(this.seen.get(key))); Lab.save(this.g); if (this.g.from) Free.note(this.g); }
+if (n <= this.fork()) { Notes.keep(this.g, this.net, n, Notes.pack(this.seen.get(key))); Lab.save(this.g); if (this.g.from) Free.note(this.g); }
 this.mark(); gently(this);
 return true;
 }
 seed() {
-const { g } = this, known = (g.notes || {})[this.net] || {}, line = g.main ? g.main.at : g.actions.length;
+const { g } = this, known = (g.notes || {})[this.net] || {}, line = this.fork();
 for (const [i, note] of Object.entries(known)) if (i <= line && !this.seen.has(this.key(i))) this.seen.set(this.key(i), Notes.open(note, this.positions[i]));
 }
-get looking() { const { g } = this, n = this.at(); return n < g.actions.length || (n > 0 && !g.main && !!(g.result && g.result.how)); }
+get looking() { const { g } = this, n = this.at(); return n < g.actions.length || (n > 0 && !this.side() && !!(g.result && g.result.how)); }
 analysis(row) {
 const again = () => { this.turn++; Brain.hush(); this.mark(); this.draw(); this.think(); };
 const who = h("select", { id: "f-lab", onchange: () => { this.net = who.value; store.set("lab", who.value); this.seen.clear(); again(); } }, Study.nets().map((b) => h("option", { value: b.play.net }, b.name)));
@@ -1601,18 +1666,21 @@ return [row("f-lab", "Analysis", who), ...Object.keys(EFFORT).map((k) => row(`f-
 }
 drawStatus() {
 const { g, G } = this, P = this.pos(), n = this.at(), r = g.result, over = P.phase === "over", m = (P.endReason || "").match(/(\d+)-(\d+)$/);
-const ended = n === g.actions.length && !g.main && r && r.how, head = ended ? [r.winner === -1 ? "" : stone(r.winner), resultText(r.winner, r.how)] : over ? (P.winner === -1 ? "Draw" : [stone(P.winner), `${theme.players[P.winner]} wins${m ? "" : ` by ${W("circle")}`}`]) : [stone(P.toMove), `${theme.players[P.toMove]} to move`];
-const sub = over ? (m ? `Harmonies across the midlines: ${m[1]} to ${m[2]}.` : "") : P.phase === "opening" && !g.actions.length ? `Choose the ${RANKED()} both start with.` : `Move ${n} of ${g.actions.length}${P.phase === "bonus" ? ", bonus" : ""}${g.main ? ", side line" : ""}.`;
-fill(this.status, h("h1", {}, head), h("p", { class: "muted" }, sub || "\u00a0", g.main ? [" ", h("a", { href: "#/review/board", onclick: (e) => { e.preventDefault(); this.back(); } }, "Back to the game")] : null));
+const side = this.side(), ended = n === g.actions.length && !side && r && r.how, head = ended ? [r.winner === -1 ? "" : stone(r.winner), resultText(r.winner, r.how)] : over ? (P.winner === -1 ? "Draw" : [stone(P.winner), `${theme.players[P.winner]} wins${m ? "" : ` by ${W("circle")}`}`]) : [stone(P.toMove), `${theme.players[P.toMove]} to move`];
+const sub = over ? (m ? `Harmonies across the midlines: ${m[1]} to ${m[2]}.` : "") : P.phase === "opening" && !g.actions.length ? `Choose the ${RANKED()} both start with.` : `Move ${n} of ${g.actions.length}${P.phase === "bonus" ? ", bonus" : ""}${side && n > this.fork() ? ", side line" : ""}.`;
+fill(this.status, h("h1", {}, head), h("p", { class: "muted" }, sub || "\u00a0", side ? [" ", h("a", { href: "#/review/board", onclick: (e) => { e.preventDefault(); this.back(); } }, "Back to the game"), " · ", h("a", { href: "#/review/board", onclick: (e) => { e.preventDefault(); this.drop(); } }, this.sure ? "Press again to remove it" : "Remove this side line")] : null));
 const opening = P.phase === "opening" && G.legal.length > 0 && !this.looking, skip = !this.looking && G.legal.find((a) => a.type === "skip");
 this.pick.hidden = !opening;
 fill(this.pick, opening ? G.legal.map((a) => h("button", { onclick: () => this.play(a) }, pieceIcon(a.kind, 1, 32), theme.names[a.kind])) : null);
-fill(this.acts, skip ? h("button", { class: "primary", onclick: () => this.play(skip) }, "End turn") : null, g.again ? OWN.again(g) : null, g.actions.length ? [analysisButtons(this), h("button", { onclick: () => Sgf.save(`${g.names[1]}-${g.names[0]}`, Sgf.game({ ...G, ...this.outcome() })) }, "Download SGF")] : null);
+fill(this.acts, skip ? h("button", { class: "primary", onclick: () => this.play(skip) }, "End turn") : null, g.again ? OWN.again(g) : null, g.actions.length ? [analysisButtons(this), h("button", { onclick: () => this.file() }, "Download SGF")] : null);
 }
-outcome() {
-const e = this.positions[this.positions.length - 1], r = this.g.main ? null : this.g.result;
-if (e.phase === "over") return { ended: 1, result: e.winner, how: e.endReason === "Harmony Ring" ? "ring" : "last" };
-return r && r.how ? { ended: 1, result: r.winner, how: r.how } : {};
+file() {
+const { g, rules } = this, r = g.result, game = Tree.first(g.tree);
+rules.set(g.accents, []); for (const a of game) rules.x.ai_play(a);
+const e = rules.board(), result = e.phase === "over" ? { ended: 1, result: e.winner, how: e.endReason === "Harmony Ring" ? "ring" : "last" } : r && r.how ? { ended: 1, result: r.winner, how: r.how } : {};
+const text = Sgf.tree(this.G, g, rules, result);
+rules.set(g.accents, []); for (const a of g.actions.slice(0, this.at())) rules.x.ai_play(a);
+Sgf.save(`${g.names[1]}-${g.names[0]}`, text);
 }
 }
 Study.nets = () => App.bots.slice().reverse().filter((b, i, l) => l.findIndex((x) => x.play.net === b.play.net) === i);
@@ -1632,7 +1700,7 @@ function gently(page) {
 const on = document.activeElement;
 if (!on || !on.matches("input, select") || !$main.contains(on)) page.draw(); else if (page.tab === "review") page.drawReview();
 }
-Free.note = (g) => { try { localStorage.setItem("skudtest-free", JSON.stringify(Free.all().map((x) => (x.id === g.from ? { ...x, notes: g.notes } : x)))); } catch (e) {  } };
+Free.note = (g) => { try { localStorage.setItem("skudtest-free", JSON.stringify(Free.all().map((x) => (x.id === g.from ? { ...x, notes: g.notes, lines: g.tree } : x)))); } catch (e) {  } };
 FreeGame.prototype.hasReview = () => false;
 FreeGame.prototype.finished = function () {
 const move = (at) => { if (this.left) return; Lab.save(Lab.of(this.g, at)); history.replaceState(null, "", "#/review/board"); route(); };
