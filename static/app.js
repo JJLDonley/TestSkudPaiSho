@@ -1573,6 +1573,13 @@ at() { return this.view === null ? this.g.actions.length : this.view; }
 lay(n) {
 const { g, rules } = this;
 this.letGo(); this.sel = null; this.sure = false; this.turn++; Brain.hush();
+this.game = null;
+if (this.side()) {
+rules.set(g.accents, []);
+const actions = Tree.first(g.tree), pos = [rules.board()], all = [];
+for (const a of actions) { all.push(entryOf(pos[pos.length - 1], a)); if (!rules.x.ai_play(a)) throw new Error("not legal"); pos.push(rules.board()); }
+this.game = { actions, pos, log: all };
+}
 rules.set(g.accents, []);
 this.positions = [rules.board()]; const log = [];
 let legal = n === 0 ? rules.moves() : [];
@@ -1590,7 +1597,9 @@ pos() { return { ...this.positions[this.at()], log: this.G.log.slice(0, this.at(
 myMove() { return this.G.legal.length > 0; }
 hasReview() { return true; }
 key(n) { return this.g.actions.slice(0, n).join(); }
-mark() { this.seed(); this.R.evals = this.positions.map((_, i) => this.seen.get(this.key(i)) || null); this.R.grades = this.grades(this.R.evals); }
+mark() { this.seed(); this.R.evals = this.positions.map((_, i) => this.seen.get(this.key(i)) || null); this.R.grades = this.grades(this.R.evals);
+const G = this.game; this.gameGrades = G ? FreeGame.prototype.grades.call({ g: G, positions: G.pos }, G.pos.map((_, i) => this.seen.get(G.actions.slice(0, i).join()) || null)) : null;
+}
 fork() { const game = Tree.first(this.g.tree), l = this.g.actions; let i = 0; while (i < l.length && l[i] === game[i]) i++; return i; }
 side() { return this.fork() < this.g.actions.length; }
 play(a) {
@@ -1599,7 +1608,8 @@ if (g.actions[n] === a.id) return this.lay(n + 1);
 g.actions = [...here, ...Tree.first(Tree.grow(g.tree, here))];
 this.kept(); this.lay(n + 1);
 }
-jump(n, a) { const { g } = this, here = [...g.actions.slice(0, n), a]; g.actions = [...here, ...Tree.first(Tree.grow(g.tree, here))]; this.lay(n + 1); }
+jump(before, a) { const { g } = this, here = [...before, a]; g.actions = [...here, ...Tree.first(Tree.grow(g.tree, here))]; this.lay(here.length); }
+toGame(n) { this.g.actions = Tree.first(this.g.tree); this.lay(n); }
 back() { const { g } = this, n = this.fork(); g.actions = Tree.first(g.tree); this.lay(n); }
 drop() {
 const { g } = this, n = this.fork();
@@ -1611,17 +1621,31 @@ this.kept(); this.lay(n);
 }
 kept() { if (this.g.from) Free.note(this.g); }
 drawMoves(box) {
-super.drawMoves(box);
-const { g } = this, rows = [...box.children], f = this.fork(), others = [];
-rows.forEach((li, k) => li.classList.toggle("side", k >= f));
+const { g } = this, f = this.fork(), side = this.side(), at = this.at(), G = this.game || { actions: g.actions, pos: this.positions, log: this.G.log }, grades = this.gameGrades || this.R.grades, rows = [];
+let on = null;
+const row = (e, k, cls, here, go, x) => {
+const li = h("li", { class: cls + (here ? " on" : ""), onclick: go }, h("span", { class: "no" }, k + 1), stone(e.player), h("span", {}, describeMove(e)), x && !["good", "forced"].includes(x.name) ? h("em", { class: `g-${x.name}` }, GRADES[x.name]) : null);
+if (here) on = li;
+rows.push(li);
+};
+const or = (pos, before, c) => { const e = entryOf(pos, c.a), more = Tree.first(c).length; rows.push(h("li", { class: "fork", title: "Go there", onclick: () => this.jump(before, c.a) }, h("span", { class: "no" }, before.length + 1), stone(e.player), h("span", {}, "Or: ", describeMove(e), h("small", {}, more ? ` and ${more} more` : "")))); };
 let node = g.tree;
-g.actions.forEach((a, k) => { for (const c of node.k) if (c.a !== a) others.push({ at: k, c, game: k === f && c === node.k[0] }); node = node.k.find((c) => c.a === a); });
-for (const x of others.reverse()) {
-const e = entryOf(this.positions[x.at], x.c.a), more = Tree.first(x.c).length;
-rows[x.at].after(h("li", { class: "fork", title: "Go there", onclick: () => this.jump(x.at, x.c.a) }, h("span", { class: "no" }, x.at + 1), stone(e.player), h("span", {}, x.game ? "The game: " : "Or: ", describeMove(e), h("small", {}, more ? ` and ${more} more` : ""))));
+G.actions.forEach((a, k) => {
+row(G.log[k], k, "", at === k + 1 && (!side || k < f), () => (side && k >= f ? this.toGame(k + 1) : this.step(k + 1)), grades[k + 1]);
+if (side && k === f) {
+let n = node;
+for (let j = f; j < g.actions.length; j++) {
+row(this.G.log[j], j, "side", at === j + 1, () => this.step(j + 1), this.R.grades[j + 1]);
+if (j > f) for (const c of n.k) if (c.a !== g.actions[j]) or(this.positions[j], g.actions.slice(0, j), c);
+n = n.k.find((c) => c.a === g.actions[j]);
 }
-const row = rows[this.at() - 1], view = this.body;
-if (row) view.scrollTop = row.offsetTop - view.offsetTop - view.clientHeight / 2;
+}
+for (const c of node.k) if (c.a !== a && !(side && k === f && c.a === g.actions[f])) or(G.pos[k], G.actions.slice(0, k), c);
+node = node.k[0];
+});
+fill(box, rows);
+const view = this.body;
+view.scrollTop = on ? on.offsetTop - view.offsetTop - view.clientHeight / 2 : 0;
 }
 say() {}
 async think() {
@@ -1655,7 +1679,12 @@ return true;
 }
 seed() {
 const { g } = this, known = (g.notes || {})[this.net] || {}, line = this.fork();
-for (const [i, note] of Object.entries(known)) if (i <= line && !this.seen.has(this.key(i))) this.seen.set(this.key(i), Notes.open(note, this.positions[i]));
+const G = this.game;
+for (const [i, note] of Object.entries(known)) {
+if (i <= line) { if (!this.seen.has(this.key(i))) this.seen.set(this.key(i), Notes.open(note, this.positions[i])); continue; }
+const key = G && G.pos[i] ? G.actions.slice(0, i).join() : null;
+if (key && !this.seen.has(key)) this.seen.set(key, Notes.open(note, G.pos[i]));
+}
 }
 get looking() { const { g } = this, n = this.at(); return n < g.actions.length || (n > 0 && !this.side() && !!(g.result && g.result.how)); }
 analysis(row) {
